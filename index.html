@@ -26,7 +26,7 @@
   <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css">
 
   <!-- Custom Styles -->
-  <link rel="stylesheet" href="index.css?v=20261121i">
+  <link rel="stylesheet" href="index.css?v=20261125b">
 </head>
 
 <body>
@@ -397,6 +397,9 @@
               <span class="era-name">Late Germanic &amp; Viking Age</span>
               <span class="era-date">c. 550–1050 CE</span>
               <span class="era-count" id="countEraYGJ">0</span>
+              <span class="era-subphase-toggle" id="btnYgjPhases" title="Late Germanic and Viking Age phases" role="button">
+                <i class="fa-solid fa-chevron-down"></i>
+              </span>
             </button>
           </div>
         </div>
@@ -406,6 +409,13 @@
             <button type="button" class="btn-link" id="btnClearSubPhases">Clear</button>
           </div>
           <div class="phase-dropdown-list" id="phaseChipsContainer"></div>
+        </div>
+        <div class="phase-dropdown" id="ygjPhaseDropdown" hidden>
+          <div class="phase-dropdown-head">
+            <span>Late Germanic &amp; Viking Age</span>
+            <button type="button" class="btn-link" id="btnClearYgjPhases">Clear</button>
+          </div>
+          <div class="phase-dropdown-list" id="ygjPhaseChipsContainer"></div>
         </div>
       </div>
     <section class="map-container" id="mapContainer">
@@ -791,7 +801,7 @@
   <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
   <script src="shpwrite.js"></script>
   <script src="metadata.js?v=1"></script>
-  <script src="app.js?v=20261121i"></script>
+  <script src="app.js?v=20261201a"></script>
   <script src="field-export.js?v=5"></script>
   <script src="stylized-map-export.js?v=17"></script>
 </body>

@@ -16,6 +16,7 @@ const state = {
   activeEra: 'ALL', // ALL, one era, or a joined subset; kept for export labels
   selectedEras: new Set(['PRKZ', 'ARKZ', 'JRKZ', 'AEGJ', 'YGJ']),
   selectedSubPhases: new Set(),
+  selectedYgjPhases: new Set(),
   selectedGraveTypes: new Set(['Urn', 'Cremation', 'Inhumation', 'Chamber', 'Boat', 'Cist', 'Unspecified']),
   weaponsOnly: false,
   monumentsOnly: false,
@@ -87,6 +88,49 @@ const SUB_PHASE_KEYS = [
   { key: 'C3', dates: '310/320–350/375 CE' }
 ];
 
+const YGJ_PHASES = [
+  {
+    key: 'Phase 1 A-B',
+    label: 'Phase 1 A–B',
+    dates: '530/540–600 CE',
+    columns: [
+      'Graves_urn_late_germanic_iron_age Phase 1 A-B',
+      'Graves_inhumation_late_germanic_iron_age Phase 1 A-B',
+      'Graves_cremation_late_germanic_iron_age Phase 1 A-B'
+    ]
+  },
+  {
+    key: 'Phase 1 C-D',
+    label: 'Phase 1 C–D',
+    dates: '600–680/700 CE',
+    columns: [
+      'Graves_urn_late_germanic_iron_age Phase 1 C-D',
+      'Graves_inhumation_late_germanic_iron_age Phase 1 C-D',
+      'Graves_cremation_late_germanic_iron_age Phase 1 C-D'
+    ]
+  },
+  {
+    key: 'Phase 2 A-C',
+    label: 'Phase 2 A–C',
+    dates: '680/700–775/800 CE',
+    columns: [
+      'Graves_urn_late_germanic_iron_age Phase 2 A-C',
+      'Graves_inhumation_late_germanic_iron_age Phase 2 A-C',
+      'Graves_cremation_late_germanic_iron_age Phase 2 A-C'
+    ]
+  },
+  {
+    key: 'Viking Age',
+    label: 'Viking Age',
+    dates: '775/800–1050/1066 CE',
+    columns: [
+      'Graves_urn_viking_age',
+      'Graves_inhumation_viking_age',
+      'Graves_cremation_viking_age'
+    ]
+  }
+];
+
 let map;
 let hoverPopup;
 
@@ -94,6 +138,7 @@ let hoverPopup;
 document.addEventListener('DOMContentLoaded', () => {
   initMap();
   initSubPhaseChips();
+  initYgjPhaseChips();
   initEventListeners();
   loadMasterData();
   detectDesktopApps();
@@ -670,16 +715,11 @@ function applyFilters() {
     }
 
     // 5. Smart Chronological Periods (Dateringer)
-    // If granular subphases are selected, match any selected subphase
-    if (state.selectedSubPhases.size > 0) {
-      let matchesAnySubPhase = false;
-      for (const phaseKey of state.selectedSubPhases) {
-        if (siteHasSubPhase(site, phaseKey)) {
-          matchesAnySubPhase = true;
-          break;
-        }
-      }
-      if (!matchesAnySubPhase) return false;
+    // A chosen sub-phase replaces the main period filter. Phases from either menu match together.
+    if (state.selectedSubPhases.size > 0 || state.selectedYgjPhases.size > 0) {
+      const matchesRoman = [...state.selectedSubPhases].some(phase => siteHasSubPhase(site, phase));
+      const matchesYgj = [...state.selectedYgjPhases].some(phase => siteHasYgjPhase(site, phase));
+      if (!matchesRoman && !matchesYgj) return false;
     } else if (state.selectedEras.size < 5) {
       const matchesEra = [...state.selectedEras].some(era => siteMatchesEra(site, era));
       if (!matchesEra) return false;
@@ -807,6 +847,12 @@ function siteHasSubPhase(site, phase) {
   return regex.test(notes);
 }
 
+function siteHasYgjPhase(site, phase) {
+  const def = YGJ_PHASES.find(item => item.key === phase);
+  if (!def) return false;
+  return def.columns.some(column => hasCount(site[column]));
+}
+
 function hasCount(val) {
   if (val === undefined || val === null || val === '') return false;
   const n = parseInt(val);
@@ -817,6 +863,7 @@ function hasCount(val) {
 // UI & CONTROLS UPDATES
 // ==========================================================================
 function updateUI() {
+  syncEraPillAppearance();
   // Update Header Badges
   const countBadge = document.getElementById('exportCountBadge');
   if (countBadge) countBadge.textContent = `${state.filteredSites.length} sites`;
@@ -915,12 +962,24 @@ function fitPeriodNames() {
   names.forEach(name => { name.style.fontSize = `${size}px`; });
 }
 
+function eraPillIsOn(era) {
+  const subPhaseActive = state.selectedSubPhases.size > 0 || state.selectedYgjPhases.size > 0;
+  if (!subPhaseActive) return state.selectedEras.has(era);
+  if (era === 'JRKZ') return state.selectedSubPhases.size > 0;
+  if (era === 'YGJ') return state.selectedYgjPhases.size > 0;
+  return false;
+}
+
+function syncEraPillAppearance() {
+  document.querySelectorAll('.period-timeline .era-pill').forEach(pill => {
+    pill.classList.toggle('active', eraPillIsOn(pill.getAttribute('data-era')));
+  });
+}
+
 function selectAllPeriods() {
   state.selectedEras = new Set(PERIOD_ERAS);
   state.activeEra = 'ALL';
-  document.querySelectorAll('.era-pill').forEach(pill => {
-    pill.classList.toggle('active', state.selectedEras.has(pill.getAttribute('data-era')));
-  });
+  syncEraPillAppearance();
 }
 
 function syncActiveEra() {
@@ -944,7 +1003,7 @@ function updateEraCounts() {
   const prkz = state.allSites.filter(s => siteMatchesEra(s, 'PRKZ')).length;
   const arkz = state.allSites.filter(s => siteMatchesEra(s, 'ARKZ')).length;
   const aegj = state.allSites.filter(s => siteMatchesEra(s, 'AEGJ')).length;
-  const ygj = state.allSites.filter(s => siteMatchesEra(s, 'YGJ')).length;
+  let ygj = state.allSites.filter(s => siteMatchesEra(s, 'YGJ')).length;
   const jrkzCount = document.getElementById('countEraJRKZ');
   let jrkz = state.allSites.filter(s => siteMatchesEra(s, 'JRKZ')).length;
   if (state.selectedSubPhases.size > 0) {
@@ -960,11 +1019,25 @@ function updateEraCounts() {
     jrkzCount.title = `${jrkz} sites`;
   }
 
+  const ygjCount = document.getElementById('countEraYGJ');
+  if (state.selectedYgjPhases.size > 0) {
+    ygj = state.allSites.filter(site =>
+      [...state.selectedYgjPhases].some(phase => siteHasYgjPhase(site, phase))
+    ).length;
+    const chosen = YGJ_PHASES
+      .filter(phase => state.selectedYgjPhases.has(phase.key))
+      .map(phase => phase.label)
+      .join(', ');
+    ygjCount.title = `${chosen}: ${ygj} sites`;
+  } else {
+    ygjCount.title = `${ygj} sites`;
+  }
+
   document.getElementById('countEraPRKZ').textContent = prkz;
   document.getElementById('countEraARKZ').textContent = arkz;
   jrkzCount.textContent = jrkz;
   document.getElementById('countEraAEGJ').textContent = aegj;
-  document.getElementById('countEraYGJ').textContent = ygj;
+  ygjCount.textContent = ygj;
 }
 
 function renderMiniList() {
@@ -1037,20 +1110,53 @@ function initSubPhaseChips() {
   });
 }
 
+function initYgjPhaseChips() {
+  const container = document.getElementById('ygjPhaseChipsContainer');
+  if (!container) return;
+
+  container.innerHTML = YGJ_PHASES.map(phase => `
+    <button type="button" class="phase-row" data-phase="${phase.key}">
+      <span class="phase-key">${phase.label}</span>
+      <span class="phase-dates">${phase.dates}</span>
+      <i class="fa-solid fa-check phase-check" aria-hidden="true"></i>
+    </button>
+  `).join('');
+
+  container.querySelectorAll('.phase-row').forEach(row => {
+    row.addEventListener('click', () => {
+      const phase = row.getAttribute('data-phase');
+      if (state.selectedYgjPhases.has(phase)) {
+        state.selectedYgjPhases.delete(phase);
+        row.classList.remove('selected');
+      } else {
+        state.selectedYgjPhases.add(phase);
+        row.classList.add('selected');
+      }
+      syncYgjPhaseToggle();
+      applyFilters();
+    });
+  });
+}
+
 function syncSubPhaseToggle() {
   const toggle = document.getElementById('btnLateRomanPhases');
   if (!toggle) return;
   toggle.classList.toggle('has-phases', state.selectedSubPhases.size > 0);
 }
 
-function positionPhaseDropdown() {
-  const pill = document.querySelector('.era-pill[data-era="JRKZ"]');
-  const menu = document.getElementById('phaseDropdown');
+function syncYgjPhaseToggle() {
+  const toggle = document.getElementById('btnYgjPhases');
+  if (!toggle) return;
+  toggle.classList.toggle('has-phases', state.selectedYgjPhases.size > 0);
+}
+
+function positionPhaseMenu(era, menu, maxWidth) {
+  const pill = document.querySelector(`.era-pill[data-era="${era}"]`);
   const timeline = document.querySelector('.period-timeline');
   if (!pill || !menu || !timeline) return;
   const pillRect = pill.getBoundingClientRect();
   const timelineRect = timeline.getBoundingClientRect();
-  const width = Math.min(340, timelineRect.width - 16);
+  const width = Math.min(maxWidth, timelineRect.width - 16);
   let left = pillRect.left - timelineRect.left;
   if (left + width > timelineRect.width - 8) left = timelineRect.width - width - 8;
   if (left < 8) left = 8;
@@ -1059,13 +1165,29 @@ function positionPhaseDropdown() {
   menu.style.top = `${pillRect.bottom - timelineRect.top + 6}px`;
 }
 
-function setPhaseDropdownOpen(open) {
-  const menu = document.getElementById('phaseDropdown');
-  const toggle = document.getElementById('btnLateRomanPhases');
+function setPhaseMenuOpen(menuId, toggleId, era, maxWidth, open) {
+  const menu = document.getElementById(menuId);
+  const toggle = document.getElementById(toggleId);
   if (!menu) return;
-  if (open) positionPhaseDropdown();
+  if (open) {
+    const otherId = menuId === 'phaseDropdown' ? 'ygjPhaseDropdown' : 'phaseDropdown';
+    const otherToggleId = menuId === 'phaseDropdown' ? 'btnYgjPhases' : 'btnLateRomanPhases';
+    const other = document.getElementById(otherId);
+    const otherToggle = document.getElementById(otherToggleId);
+    if (other) other.hidden = true;
+    if (otherToggle) otherToggle.classList.remove('is-open');
+    positionPhaseMenu(era, menu, maxWidth);
+  }
   menu.hidden = !open;
   if (toggle) toggle.classList.toggle('is-open', open);
+}
+
+function setPhaseDropdownOpen(open) {
+  setPhaseMenuOpen('phaseDropdown', 'btnLateRomanPhases', 'JRKZ', 340, open);
+}
+
+function setYgjDropdownOpen(open) {
+  setPhaseMenuOpen('ygjPhaseDropdown', 'btnYgjPhases', 'YGJ', 390, open);
 }
 
 function populateParishDropdown() {
@@ -1829,8 +1951,10 @@ function initEventListeners() {
       else state.selectedEras.add(era);
       pill.classList.toggle('active', state.selectedEras.has(era));
       state.selectedSubPhases.clear();
+      state.selectedYgjPhases.clear();
       document.querySelectorAll('.phase-row').forEach(row => row.classList.remove('selected'));
       syncSubPhaseToggle();
+      syncYgjPhaseToggle();
       syncActiveEra();
       applyFilters();
     });
@@ -1849,23 +1973,49 @@ function initEventListeners() {
   if (clearPhases) {
     clearPhases.addEventListener('click', () => {
       state.selectedSubPhases.clear();
-      document.querySelectorAll('.phase-row').forEach(row => row.classList.remove('selected'));
+      document.querySelectorAll('#phaseChipsContainer .phase-row').forEach(row => row.classList.remove('selected'));
       syncSubPhaseToggle();
       applyFilters();
     });
   }
 
+  const ygjToggle = document.getElementById('btnYgjPhases');
+  if (ygjToggle) {
+    ygjToggle.addEventListener('click', (event) => {
+      event.stopPropagation();
+      const menu = document.getElementById('ygjPhaseDropdown');
+      setYgjDropdownOpen(menu.hidden);
+    });
+  }
+
+  const clearYgjPhases = document.getElementById('btnClearYgjPhases');
+  if (clearYgjPhases) {
+    clearYgjPhases.addEventListener('click', () => {
+      state.selectedYgjPhases.clear();
+      document.querySelectorAll('#ygjPhaseChipsContainer .phase-row').forEach(row => row.classList.remove('selected'));
+      syncYgjPhaseToggle();
+      applyFilters();
+    });
+  }
+
   document.addEventListener('click', (event) => {
-    const menu = document.getElementById('phaseDropdown');
-    const toggle = document.getElementById('btnLateRomanPhases');
-    if (!menu || menu.hidden) return;
-    if (menu.contains(event.target) || (toggle && toggle.contains(event.target))) return;
-    setPhaseDropdownOpen(false);
+    [
+      ['phaseDropdown', 'btnLateRomanPhases', setPhaseDropdownOpen],
+      ['ygjPhaseDropdown', 'btnYgjPhases', setYgjDropdownOpen]
+    ].forEach(([menuId, toggleId, close]) => {
+      const menu = document.getElementById(menuId);
+      const toggle = document.getElementById(toggleId);
+      if (!menu || menu.hidden) return;
+      if (menu.contains(event.target) || (toggle && toggle.contains(event.target))) return;
+      close(false);
+    });
   });
 
   window.addEventListener('resize', () => {
     const menu = document.getElementById('phaseDropdown');
-    if (menu && !menu.hidden) positionPhaseDropdown();
+    if (menu && !menu.hidden) positionPhaseMenu('JRKZ', menu, 340);
+    const ygjMenu = document.getElementById('ygjPhaseDropdown');
+    if (ygjMenu && !ygjMenu.hidden) positionPhaseMenu('YGJ', ygjMenu, 390);
   });
 
   // Grave Types Checkboxes
