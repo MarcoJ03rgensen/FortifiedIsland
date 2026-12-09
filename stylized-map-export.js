@@ -207,22 +207,27 @@
   }
 
   function buildRasterStyle(kind) {
-    const sources = {
-      'esri-satellite': {
+    const rasterUrl = (name) => (window.FortisMobile ? window.FortisMobile.rasterUrl(name) : name);
+    const sources = {};
+    if (kind === 'satellite') {
+      sources['esri-satellite'] = {
         type: 'raster',
         tiles: ['https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'],
         tileSize: 256,
         attribution: 'Tiles © Esri'
-      },
-      'esri-labels': {
+      };
+      sources['esri-labels'] = {
         type: 'raster',
         tiles: ['https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}'],
         tileSize: 256
-      },
-      'hillshade-source': { type: 'image', url: 'hillshade.webp', coordinates: HILLSHADE },
-      'viridis-source': { type: 'image', url: 'hillshade-viridis.webp', coordinates: HILLSHADE },
-      'map-hd-source': { type: 'image', url: 'map-hd-kopi.jpg', coordinates: MAP_HD }
-    };
+      };
+    } else if (kind === 'viridis') {
+      sources['viridis-source'] = { type: 'image', url: rasterUrl('hillshade-viridis.webp'), coordinates: HILLSHADE };
+    } else if (kind === 'map-hd') {
+      sources['map-hd-source'] = { type: 'image', url: rasterUrl('map-hd-kopi.jpg'), coordinates: MAP_HD };
+    } else {
+      sources['hillshade-source'] = { type: 'image', url: rasterUrl('hillshade.webp'), coordinates: HILLSHADE };
+    }
 
     const layers = [];
     const bg = {

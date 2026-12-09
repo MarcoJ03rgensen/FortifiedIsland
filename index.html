@@ -3,7 +3,10 @@
 
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="theme-color" content="#061811">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <title>Bornholm Graves Explorer</title>
   <meta name="description"
     content="Interactive map of Iron Age and Early Medieval burial sites on Bornholm. Filter by period, grave type and parish, and download the data.">
@@ -26,7 +29,7 @@
   <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css">
 
   <!-- Custom Styles -->
-  <link rel="stylesheet" href="index.css?v=20261125b">
+  <link rel="stylesheet" href="index.css?v=20261209m1">
 </head>
 
 <body>
@@ -200,6 +203,17 @@
   <main class="main-layout">
     <!-- Left Sidebar: Search, Period Hierarchy, and Multi-Facets -->
     <aside class="glass-sidebar" id="sidebarPanel">
+      <div class="mobile-drawer-head">
+        <div class="mobile-drawer-title">
+          <i class="fa-solid fa-sliders"></i>
+          <span>Filters &amp; Sites</span>
+          <span class="badge-tag" id="mobileSidebarCount">0</span>
+        </div>
+        <button class="btn-close-drawer mobile-drawer-close" id="btnCloseMobileSidebar" title="Close filters"
+          aria-label="Close filters">
+          <i class="fa-solid fa-xmark"></i>
+        </button>
+      </div>
       <div class="sidebar-header">
         <div class="search-bar-wrapper">
           <i class="fa-solid fa-magnifying-glass search-icon"></i>
@@ -463,6 +477,7 @@
 
     <!-- Right Drawer: Site details -->
     <aside class="glass-dossier-drawer" id="dossierDrawer">
+      <div class="mobile-sheet-handle" id="dossierSheetHandle" aria-hidden="true"><span></span></div>
       <div class="dossier-header">
         <button class="btn-close-drawer" id="btnCloseDossier" title="Close">
           <i class="fa-solid fa-xmark"></i>
@@ -483,6 +498,64 @@
       </div>
     </aside>
   </main>
+
+  <!-- Mobile Backdrop & Bottom Navigation Chrome (hidden on desktop) -->
+  <div class="mobile-backdrop" id="mobileBackdrop" aria-hidden="true"></div>
+
+  <nav class="mobile-bottom-dock" id="mobileDock" aria-label="Mobile map controls">
+    <button type="button" class="mobile-dock-btn mobile-dock-primary" id="btnMobileFilters">
+      <i class="fa-solid fa-sliders"></i>
+      <span>Filters</span>
+      <span class="mobile-dock-badge" id="mobileFilterCount">0</span>
+    </button>
+    <button type="button" class="mobile-dock-btn" id="btnMobileLayers">
+      <i class="fa-solid fa-layer-group"></i>
+      <span id="mobileLayerLabel">Satellite</span>
+    </button>
+    <button type="button" class="mobile-dock-btn" id="btnMobileFit" title="Fit all matching sites">
+      <i class="fa-solid fa-expand"></i>
+      <span>Fit</span>
+    </button>
+  </nav>
+
+  <section class="mobile-layers-sheet" id="mobileLayersSheet" aria-label="Map layers" aria-hidden="true">
+    <div class="mobile-sheet-handle" aria-hidden="true"><span></span></div>
+    <div class="mobile-layers-head">
+      <span><i class="fa-solid fa-layer-group"></i> Map Layers</span>
+      <button type="button" class="btn-close-drawer mobile-drawer-close" id="btnCloseMobileLayers"
+        aria-label="Close layers">
+        <i class="fa-solid fa-xmark"></i>
+      </button>
+    </div>
+    <div class="mobile-layers-grid">
+      <button type="button" class="mobile-layer-card active" data-mobile-layer="satellite">
+        <i class="fa-solid fa-satellite"></i>
+        <span>Satellite</span>
+      </button>
+      <button type="button" class="mobile-layer-card" data-mobile-layer="hillshade">
+        <i class="fa-solid fa-mountain-sun"></i>
+        <span>Hillshade</span>
+      </button>
+      <button type="button" class="mobile-layer-card" data-mobile-layer="viridis">
+        <i class="fa-solid fa-layer-group"></i>
+        <span>Viridis</span>
+      </button>
+      <button type="button" class="mobile-layer-card" data-mobile-layer="map-hd">
+        <i class="fa-solid fa-map"></i>
+        <span>1805 Map</span>
+      </button>
+    </div>
+    <div class="mobile-layers-toggles">
+      <button type="button" class="mobile-overlay-toggle active" id="mobileToggleLabels">
+        <i class="fa-solid fa-tag"></i>
+        <span>Place labels</span>
+      </button>
+      <button type="button" class="mobile-overlay-toggle active" id="mobileToggleBlackSoil">
+        <i class="fa-solid fa-star"></i>
+        <span>Black soil</span>
+      </button>
+    </div>
+  </section>
 
   <!-- Bottom Expandable Table Overlay -->
   <div class="glass-table-overlay" id="tableOverlay" style="display:none;">
@@ -801,9 +874,9 @@
   <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
   <script src="shpwrite.js"></script>
   <script src="metadata.js?v=1"></script>
-  <script src="app.js?v=20261201a"></script>
+  <script src="app.js?v=20261209m1"></script>
   <script src="field-export.js?v=5"></script>
-  <script src="stylized-map-export.js?v=17"></script>
+  <script src="stylized-map-export.js?v=18"></script>
 </body>
 
 </html>

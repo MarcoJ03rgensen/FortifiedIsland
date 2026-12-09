@@ -134,12 +134,130 @@ const YGJ_PHASES = [
 let map;
 let hoverPopup;
 
+// ==========================================================================
+// PHONE & TOUCH DETECTION + LITE RASTER ROUTING
+// ==========================================================================
+const FortisMobile = (() => {
+  let cachedMaxTex = null;
+  const LITE_RASTERS = {
+    'hillshade.webp': 'hillshade-mobile.webp',
+    'hillshade-viridis.webp': 'hillshade-viridis-mobile.webp',
+    'map-hd-kopi.jpg': 'map-hd-mobile.jpg'
+  };
+
+  function isPhone() {
+    return window.matchMedia('(max-width: 900px)').matches;
+  }
+
+  function isTouch() {
+    return window.matchMedia('(pointer: coarse)').matches || ('ontouchstart' in window) || (navigator.maxTouchPoints > 0);
+  }
+
+  function maxTextureSize() {
+    if (cachedMaxTex !== null) return cachedMaxTex;
+    try {
+      const c = document.createElement('canvas');
+      const gl = c.getContext('webgl2') || c.getContext('webgl') || c.getContext('experimental-webgl');
+      cachedMaxTex = gl ? gl.getParameter(gl.MAX_TEXTURE_SIZE) : 4096;
+      const lose = gl && gl.getExtension('WEBGL_lose_context');
+      if (lose) lose.loseContext();
+    } catch (e) {
+      cachedMaxTex = 4096;
+    }
+    return cachedMaxTex;
+  }
+
+  function useLiteRasters() {
+    return isPhone() || maxTextureSize() < 8192;
+  }
+
+  function rasterUrl(name) {
+    if (useLiteRasters() && LITE_RASTERS[name]) {
+      return LITE_RASTERS[name];
+    }
+    return name;
+  }
+
+  function syncRootClasses() {
+    const root = document.documentElement;
+    root.classList.toggle('is-phone', isPhone());
+    root.classList.toggle('is-touch', isTouch());
+  }
+
+  return { isPhone, isTouch, maxTextureSize, useLiteRasters, rasterUrl, syncRootClasses };
+})();
+window.FortisMobile = FortisMobile;
+
+const RASTER_OVERLAYS = {
+  hillshade: {
+    sourceId: 'hillshade-source',
+    layerId: 'hillshade-layer',
+    file: 'hillshade.webp',
+    coordinates: [
+      [14.641174, 55.361384],
+      [15.220291, 55.361384],
+      [15.220291, 54.970052],
+      [14.641174, 54.970052]
+    ]
+  },
+  viridis: {
+    sourceId: 'viridis-source',
+    layerId: 'viridis-layer',
+    file: 'hillshade-viridis.webp',
+    coordinates: [
+      [14.641174, 55.361384],
+      [15.220291, 55.361384],
+      [15.220291, 54.970052],
+      [14.641174, 54.970052]
+    ]
+  },
+  'map-hd': {
+    sourceId: 'map-hd-source',
+    layerId: 'map-hd-layer',
+    file: 'map-hd-kopi.jpg',
+    coordinates: [
+      [14.6225, 55.3510],
+      [15.2140, 55.3510],
+      [15.2190, 54.9515],
+      [14.6275, 54.9515]
+    ]
+  }
+};
+
+function ensureRasterLayer(layerKey) {
+  const spec = RASTER_OVERLAYS[layerKey];
+  if (!spec || !map || !map.isStyleLoaded()) return;
+  if (!map.getSource(spec.sourceId)) {
+    map.addSource(spec.sourceId, {
+      type: 'image',
+      url: FortisMobile.rasterUrl(spec.file),
+      coordinates: spec.coordinates
+    });
+  }
+  if (!map.getLayer(spec.layerId)) {
+    const beforeId = map.getLayer('esri-labels-layer') ? 'esri-labels-layer' : undefined;
+    map.addLayer({
+      id: spec.layerId,
+      type: 'raster',
+      source: spec.sourceId,
+      paint: { 'raster-opacity': 1.0, 'raster-fade-duration': 0 },
+      layout: { visibility: 'none' }
+    }, beforeId);
+  }
+}
+
 // Initialize on DOM ready
 document.addEventListener('DOMContentLoaded', () => {
+  FortisMobile.syncRootClasses();
+  if (FortisMobile.isPhone()) {
+    const legend = document.querySelector('.map-floating-legend');
+    if (legend) legend.classList.add('collapsed');
+  }
   initMap();
   initSubPhaseChips();
   initYgjPhaseChips();
   initEventListeners();
+  initMobileControls();
   loadMasterData();
   detectDesktopApps();
   startLiveSyncWatcher();
@@ -156,20 +274,8 @@ function initMap() {
     offset: 12
   });
 
-  const hillshadeCoords = [
-    [14.641174, 55.361384],
-    [15.220291, 55.361384],
-    [15.220291, 54.970052],
-    [14.641174, 54.970052]
-  ];
-
-  const mapHDCoords = [
-    [14.6225, 55.3510],
-    [15.2140, 55.3510],
-    [15.2190, 54.9515],
-    [14.6275, 54.9515]
-  ];
-
+  // Heavy raster overlays (hillshade, viridis, 1805 map) are lazy-loaded on demand
+  // via ensureRasterLayer() to keep initial load and mobile GPU memory minimal.
   const mapStyle = {
     version: 8,
     sources: {
@@ -180,21 +286,6 @@ function initMap() {
         ],
         tileSize: 256,
         attribution: 'Tiles &copy; Esri, Maxar, Earthstar Geographics'
-      },
-      'hillshade-source': {
-        type: 'image',
-        url: 'hillshade.webp',
-        coordinates: hillshadeCoords
-      },
-      'viridis-source': {
-        type: 'image',
-        url: 'hillshade-viridis.webp',
-        coordinates: hillshadeCoords
-      },
-      'map-hd-source': {
-        type: 'image',
-        url: 'map-hd-kopi.jpg',
-        coordinates: mapHDCoords
       },
       'esri-labels': {
         type: 'raster',
@@ -212,27 +303,6 @@ function initMap() {
         paint: { 'raster-opacity': 1.0 }
       },
       {
-        id: 'hillshade-layer',
-        type: 'raster',
-        source: 'hillshade-source',
-        paint: { 'raster-opacity': 1.0, 'raster-fade-duration': 0 },
-        layout: { visibility: 'none' }
-      },
-      {
-        id: 'viridis-layer',
-        type: 'raster',
-        source: 'viridis-source',
-        paint: { 'raster-opacity': 1.0, 'raster-fade-duration': 0 },
-        layout: { visibility: 'none' }
-      },
-      {
-        id: 'map-hd-layer',
-        type: 'raster',
-        source: 'map-hd-source',
-        paint: { 'raster-opacity': 1.0, 'raster-fade-duration': 0 },
-        layout: { visibility: 'none' }
-      },
-      {
         id: 'esri-labels-layer',
         type: 'raster',
         source: 'esri-labels',
@@ -242,29 +312,43 @@ function initMap() {
     ]
   };
 
+  const phone = FortisMobile.isPhone();
   // Default: Local Bornholm true north planar cartographic view
   map = new maplibregl.Map({
     container: 'map',
     style: mapStyle,
-    center: [14.92, 55.13],
-    zoom: 10.4,
+    center: phone ? [14.92, 55.14] : [14.92, 55.13],
+    zoom: phone ? 9.3 : 10.4,
     pitch: 0,
     bearing: 0,
     maxZoom: 18,
     minZoom: 6,
+    touchPitch: false,
     attributionControl: false
   });
 
-  map.addControl(new maplibregl.NavigationControl({ visualizePitch: true }), 'top-right');
+  map.addControl(new maplibregl.NavigationControl({ visualizePitch: !phone }), 'top-right');
   map.addControl(new maplibregl.ScaleControl({ unit: 'metric' }), 'bottom-right');
 
   map.on('load', () => {
     addMapDataLayers();
+    if (state.activeMapLayer !== 'satellite') {
+      ensureRasterLayer(state.activeMapLayer);
+      const spec = RASTER_OVERLAYS[state.activeMapLayer];
+      if (spec && map.getLayer(spec.layerId)) {
+        map.setLayoutProperty(spec.layerId, 'visibility', 'visible');
+      }
+    }
     updateMapData();
     map.resize();
   });
 
   window.addEventListener('resize', () => {
+    const wasPhone = document.documentElement.classList.contains('is-phone');
+    FortisMobile.syncRootClasses();
+    if (wasPhone && !FortisMobile.isPhone()) {
+      closeAllMobileSheets();
+    }
     if (map) map.resize();
     fitPeriodNames();
   });
@@ -334,41 +418,81 @@ function addMapDataLayers() {
   });
 
   // Site Marker Click & Hover Events
-  map.on('click', 'sites-points', (e) => {
-    if (!e.features || !e.features.length) return;
-    const siteId = e.features[0].properties.systemnr || e.features[0].properties.stednavn;
+  function selectSiteFeature(feature) {
+    if (!feature || !feature.properties) return;
+    const siteId = feature.properties.systemnr || feature.properties.stednavn;
     const site = state.allSites.find(s => s.systemnr === siteId || s.stednavn === siteId);
     if (site) {
       openSiteDossier(site);
       flyToSite(site);
     }
-  });
+  }
 
-  map.on('mouseenter', 'sites-points', (e) => {
-    map.getCanvas().style.cursor = 'pointer';
-    if (!e.features || !e.features.length) return;
-    const p = e.features[0].properties;
-    const coords = e.features[0].geometry.coordinates.slice();
+  if (FortisMobile.isTouch()) {
+    // Generous finger tap target (16px radius) on touchscreens so small markers are easy to tap
+    map.on('click', (e) => {
+      const pad = 16;
+      const bbox = [
+        [e.point.x - pad, e.point.y - pad],
+        [e.point.x + pad, e.point.y + pad]
+      ];
+      const activeLayers = [];
+      if (map.getLayer('black-soil-stars') && state.showBlackSoil) activeLayers.push('black-soil-stars');
+      if (map.getLayer('sites-points')) activeLayers.push('sites-points');
+      const hits = map.queryRenderedFeatures(bbox, { layers: activeLayers });
+      if (!hits.length) return;
 
-    const gravesText = p.totalGraves > 0 ? `${p.totalGraves} graves` : 'Number of graves unknown';
-    const weaponBadge = p.hasWeapons ? '<span style="color:#38bdf8;"><i class="fa-solid fa-shield"></i> Weapons</span>' : '';
-    const monumentBadge = p.hasMonuments ? '<span style="color:#34d399;"><i class="fa-solid fa-monument"></i> Monument</span>' : '';
+      // Pick the hit closest to the finger tap
+      let best = hits[0];
+      let bestDist = Infinity;
+      hits.forEach(f => {
+        if (!f.geometry || !f.geometry.coordinates) return;
+        const p = map.project(f.geometry.coordinates);
+        const d = Math.hypot(p.x - e.point.x, p.y - e.point.y);
+        if (d < bestDist) {
+          bestDist = d;
+          best = f;
+        }
+      });
 
-    const html = `
-      <div class="popup-site-title">${p.stednavn}</div>
-      <div class="popup-site-graves">${gravesText} &bull; ${p.parishName || ''}</div>
-      <div class="popup-badges">
-        ${weaponBadge} ${monumentBadge}
-      </div>
-    `;
+      if (best.layer.id === 'black-soil-stars') {
+        showBlackSoilPopup(best);
+      } else {
+        selectSiteFeature(best);
+      }
+    });
+  } else {
+    map.on('click', 'sites-points', (e) => {
+      if (!e.features || !e.features.length) return;
+      selectSiteFeature(e.features[0]);
+    });
 
-    hoverPopup.setLngLat(coords).setHTML(html).addTo(map);
-  });
+    map.on('mouseenter', 'sites-points', (e) => {
+      map.getCanvas().style.cursor = 'pointer';
+      if (!e.features || !e.features.length) return;
+      const p = e.features[0].properties;
+      const coords = e.features[0].geometry.coordinates.slice();
 
-  map.on('mouseleave', 'sites-points', () => {
-    map.getCanvas().style.cursor = '';
-    hoverPopup.remove();
-  });
+      const gravesText = p.totalGraves > 0 ? `${p.totalGraves} graves` : 'Number of graves unknown';
+      const weaponBadge = p.hasWeapons ? '<span style="color:#38bdf8;"><i class="fa-solid fa-shield"></i> Weapons</span>' : '';
+      const monumentBadge = p.hasMonuments ? '<span style="color:#34d399;"><i class="fa-solid fa-monument"></i> Monument</span>' : '';
+
+      const html = `
+        <div class="popup-site-title">${p.stednavn}</div>
+        <div class="popup-site-graves">${gravesText} &bull; ${p.parishName || ''}</div>
+        <div class="popup-badges">
+          ${weaponBadge} ${monumentBadge}
+        </div>
+      `;
+
+      hoverPopup.setLngLat(coords).setHTML(html).addTo(map);
+    });
+
+    map.on('mouseleave', 'sites-points', () => {
+      map.getCanvas().style.cursor = '';
+      hoverPopup.remove();
+    });
+  }
 
   addBlackSoilLayer();
 }
@@ -409,6 +533,28 @@ function blackSoilDate(props) {
   return `${fromYear || '?'} – ${toYear || '?'}`;
 }
 
+let blackSoilPopup = null;
+
+function showBlackSoilPopup(feature) {
+  if (!feature || !map) return;
+  if (!blackSoilPopup) {
+    blackSoilPopup = new maplibregl.Popup({ closeButton: true, offset: 16 });
+  }
+  const props = feature.properties || {};
+  const kind = props.siteType ? `<div>${props.siteType}</div>` : '';
+  const link = props.url
+    ? `<div style="margin-top:6px;"><a href="${props.url}" target="_blank" rel="noopener noreferrer">Fund og Fortidsminder</a></div>`
+    : '';
+  blackSoilPopup.setLngLat(feature.geometry.coordinates.slice())
+    .setHTML(`
+      <div class="popup-site-title">${props.name || 'Black soil site'}</div>
+      <div class="popup-site-graves">${props.period || 'Black soil site'} · ${blackSoilDate(props)}</div>
+      ${kind}
+      ${link}
+    `)
+    .addTo(map);
+}
+
 function addBlackSoilLayer() {
   if (!map || map.getSource('black-soil')) return;
   if (!map.hasImage('black-soil-star')) {
@@ -424,37 +570,25 @@ function addBlackSoilLayer() {
     source: 'black-soil',
     layout: {
       'icon-image': 'black-soil-star',
-      'icon-size': 1.25,
+      'icon-size': FortisMobile.isTouch() ? 1.4 : 1.25,
       'icon-allow-overlap': true,
       'icon-ignore-placement': true,
       visibility: state.showBlackSoil ? 'visible' : 'none'
     }
   });
 
-  const popup = new maplibregl.Popup({ closeButton: true, offset: 16 });
-  map.on('click', 'black-soil-stars', (e) => {
-    const feature = e.features && e.features[0];
-    if (!feature) return;
-    const props = feature.properties || {};
-    const kind = props.siteType ? `<div>${props.siteType}</div>` : '';
-    const link = props.url
-      ? `<div style="margin-top:6px;"><a href="${props.url}" target="_blank" rel="noopener noreferrer">Fund og Fortidsminder</a></div>`
-      : '';
-    popup.setLngLat(feature.geometry.coordinates.slice())
-      .setHTML(`
-        <div class="popup-site-title">${props.name || 'Black soil site'}</div>
-        <div class="popup-site-graves">${props.period || 'Black soil site'} · ${blackSoilDate(props)}</div>
-        ${kind}
-        ${link}
-      `)
-      .addTo(map);
-  });
-  map.on('mouseenter', 'black-soil-stars', () => {
-    map.getCanvas().style.cursor = 'pointer';
-  });
-  map.on('mouseleave', 'black-soil-stars', () => {
-    map.getCanvas().style.cursor = '';
-  });
+  if (!FortisMobile.isTouch()) {
+    map.on('click', 'black-soil-stars', (e) => {
+      const feature = e.features && e.features[0];
+      if (feature) showBlackSoilPopup(feature);
+    });
+    map.on('mouseenter', 'black-soil-stars', () => {
+      map.getCanvas().style.cursor = 'pointer';
+    });
+    map.on('mouseleave', 'black-soil-stars', () => {
+      map.getCanvas().style.cursor = '';
+    });
+  }
   syncBlackSoilLegend();
 }
 
@@ -462,6 +596,8 @@ function setBlackSoilVisible(on) {
   state.showBlackSoil = on;
   const button = document.getElementById('btnToggleBlackSoil');
   if (button) button.classList.toggle('active', on);
+  const mobileBtn = document.getElementById('mobileToggleBlackSoil');
+  if (mobileBtn) mobileBtn.classList.toggle('active', on);
   if (map && map.getLayer('black-soil-stars')) {
     map.setLayoutProperty('black-soil-stars', 'visibility', on ? 'visible' : 'none');
   }
@@ -512,13 +648,23 @@ function flyToSite(site) {
   const lat = parseFloat(site.wgs84_latitude);
   const lon = parseFloat(site.wgs84_longitude);
   if (!isNaN(lat) && !isNaN(lon) && lat > 54.0 && lon > 14.0) {
-    map.flyTo({
+    const phone = FortisMobile.isPhone();
+    const opts = {
       center: [lon, lat],
-      zoom: Math.max(map.getZoom(), 13.5),
+      zoom: Math.max(map.getZoom(), phone ? 12.6 : 13.5),
       pitch: 0,
       bearing: 0,
-      duration: 1500
-    });
+      duration: phone ? 850 : 1500
+    };
+    if (phone) {
+      opts.padding = {
+        top: 64,
+        bottom: Math.round(window.innerHeight * 0.45),
+        left: 20,
+        right: 20
+      };
+    }
+    map.flyTo(opts);
   } else {
     showNotification(`${site.stednavn} has no recorded coordinates.`);
   }
@@ -640,8 +786,15 @@ function processParsedData(data) {
 
 function startLiveSyncWatcher() {
   if (state.pollTimer) clearInterval(state.pollTimer);
-  // Poll every 3.5 seconds to see if GeoJSON on disk was changed
+  const host = location.hostname;
+  const isLocalHost = host === 'localhost' || host === '127.0.0.1' || host === '::1'
+    || /^192\.168\.|^10\.|^172\.(1[6-9]|2\d|3[01])\.|\.local$/.test(host);
+  // Skip background HEAD polling on public static hosts to save mobile battery & cellular data
+  if (!isLocalHost) return;
+
+  const intervalMs = FortisMobile.isPhone() ? 10000 : 3500;
   state.pollTimer = setInterval(async () => {
+    if (document.hidden) return;
     try {
       const res = await fetch(`bornholm_graves_master.geojson?check=${Date.now()}`, { method: 'HEAD' });
       const curHeader = res.headers.get('Last-Modified') || res.headers.get('ETag');
@@ -654,7 +807,7 @@ function startLiveSyncWatcher() {
     } catch (e) {
       // Ignore network polling blips
     }
-  }, 3500);
+  }, intervalMs);
 }
 
 // ==========================================================================
@@ -877,6 +1030,12 @@ function updateUI() {
   const resultsListCount = document.getElementById('resultsListCount');
   if (resultsListCount) resultsListCount.textContent = state.filteredSites.length;
 
+  const mobileFilterCount = document.getElementById('mobileFilterCount');
+  if (mobileFilterCount) mobileFilterCount.textContent = state.filteredSites.length;
+
+  const mobileSidebarCount = document.getElementById('mobileSidebarCount');
+  if (mobileSidebarCount) mobileSidebarCount.textContent = `${state.filteredSites.length} sites`;
+
   const masterBadge = document.querySelector('#exportFullMasterCSV .ext-master');
   if (masterBadge) masterBadge.textContent = `${state.allSites.length} SITES`;
 
@@ -949,6 +1108,10 @@ const PERIOD_ERAS = ['PRKZ', 'ARKZ', 'JRKZ', 'AEGJ', 'YGJ'];
 function fitPeriodNames() {
   const names = [...document.querySelectorAll('.period-timeline .era-name')];
   if (!names.length) return;
+  if (FortisMobile.isPhone()) {
+    names.forEach(name => { name.style.fontSize = ''; });
+    return;
+  }
   names.forEach(name => { name.style.fontSize = '12px'; });
   let scale = 1;
   names.forEach(name => {
@@ -1075,6 +1238,7 @@ function renderMiniList() {
       const id = item.getAttribute('data-id');
       const site = state.filteredSites.find(s => s.systemnr === id || s.stednavn === id);
       if (site) {
+        if (FortisMobile.isPhone()) setMobileSidebarOpen(false);
         openSiteDossier(site);
         flyToSite(site);
       }
@@ -1227,6 +1391,12 @@ function getParishName(stednr) {
 // ==========================================================================
 function openSiteDossier(site) {
   state.selectedSite = site;
+  if (FortisMobile.isPhone()) {
+    setMobileSidebarOpen(false);
+    setMobileLayersOpen(false);
+    const tableOverlay = document.getElementById('tableOverlay');
+    if (tableOverlay) tableOverlay.style.display = 'none';
+  }
   const drawer = document.getElementById('dossierDrawer');
   const title = document.getElementById('dossierTitle');
   const subtitle = document.getElementById('dossierSubtitle');
@@ -1853,10 +2023,219 @@ function renderTableData() {
 window.selectSiteFromTable = function(id) {
   const site = state.allSites.find(s => s.systemnr === id || s.stednavn === id);
   if (site) {
+    if (FortisMobile.isPhone()) {
+      const tableOverlay = document.getElementById('tableOverlay');
+      if (tableOverlay) tableOverlay.style.display = 'none';
+    }
     openSiteDossier(site);
     flyToSite(site);
   }
 };
+
+const LAYER_LABELS = {
+  satellite: 'Satellite',
+  hillshade: 'Hillshade',
+  viridis: 'Viridis',
+  'map-hd': '1805 Map'
+};
+
+function setMapLayer(layer) {
+  if (layer !== 'satellite' && state.activeMapLayer === layer) {
+    layer = 'satellite';
+  }
+  state.activeMapLayer = layer;
+
+  const btnSatellite = document.getElementById('btnLayerSatellite');
+  const btnHillshade = document.getElementById('btnLayerHillshade');
+  const btnViridis = document.getElementById('btnLayerViridis');
+  const btnMapHD = document.getElementById('btnLayerMapHD');
+  if (btnSatellite) btnSatellite.classList.toggle('active', layer === 'satellite');
+  if (btnHillshade) btnHillshade.classList.toggle('active', layer === 'hillshade');
+  if (btnViridis) btnViridis.classList.toggle('active', layer === 'viridis');
+  if (btnMapHD) btnMapHD.classList.toggle('active', layer === 'map-hd');
+
+  document.querySelectorAll('[data-mobile-layer]').forEach(btn => {
+    btn.classList.toggle('active', btn.getAttribute('data-mobile-layer') === layer);
+  });
+  const mobileLabel = document.getElementById('mobileLayerLabel');
+  if (mobileLabel) mobileLabel.textContent = LAYER_LABELS[layer] || 'Layers';
+
+  if (layer !== 'satellite') {
+    ensureRasterLayer(layer);
+  }
+  Object.entries(RASTER_OVERLAYS).forEach(([key, spec]) => {
+    if (map && map.getLayer(spec.layerId)) {
+      map.setLayoutProperty(spec.layerId, 'visibility', layer === key ? 'visible' : 'none');
+    }
+  });
+}
+
+function setLabelsVisible(on) {
+  state.showLabels = on;
+  const btnLabels = document.getElementById('btnToggleLabels');
+  if (btnLabels) btnLabels.classList.toggle('active', on);
+  const mobileBtn = document.getElementById('mobileToggleLabels');
+  if (mobileBtn) mobileBtn.classList.toggle('active', on);
+  if (map && map.getLayer('esri-labels-layer')) {
+    map.setLayoutProperty('esri-labels-layer', 'visibility', on ? 'visible' : 'none');
+  }
+}
+
+// ==========================================================================
+// MOBILE DRAWER, LAYERS SHEET & TOUCH GESTURES
+// ==========================================================================
+function syncMobileBackdrop() {
+  const backdrop = document.getElementById('mobileBackdrop');
+  if (!backdrop) return;
+  const sidebarOpen = document.getElementById('sidebarPanel')?.classList.contains('mobile-open');
+  const layersOpen = document.getElementById('mobileLayersSheet')?.classList.contains('open');
+  backdrop.classList.toggle('active', Boolean(sidebarOpen || layersOpen));
+}
+
+function setMobileSidebarOpen(open) {
+  const sidebar = document.getElementById('sidebarPanel');
+  if (!sidebar) return;
+  if (open) {
+    setMobileLayersOpen(false);
+    closeSiteDossier();
+    const tableOverlay = document.getElementById('tableOverlay');
+    if (tableOverlay) tableOverlay.style.display = 'none';
+    const exportBtn = document.getElementById('btnExportMenu');
+    if (exportBtn && exportBtn.parentElement) exportBtn.parentElement.classList.remove('open');
+  }
+  sidebar.classList.toggle('mobile-open', open);
+  const btn = document.getElementById('btnMobileFilters');
+  if (btn) btn.classList.toggle('active', open);
+  syncMobileBackdrop();
+}
+
+function setMobileLayersOpen(open) {
+  const sheet = document.getElementById('mobileLayersSheet');
+  if (!sheet) return;
+  if (open) {
+    setMobileSidebarOpen(false);
+    closeSiteDossier();
+    const tableOverlay = document.getElementById('tableOverlay');
+    if (tableOverlay) tableOverlay.style.display = 'none';
+    const exportBtn = document.getElementById('btnExportMenu');
+    if (exportBtn && exportBtn.parentElement) exportBtn.parentElement.classList.remove('open');
+  }
+  sheet.classList.toggle('open', open);
+  sheet.setAttribute('aria-hidden', open ? 'false' : 'true');
+  const btn = document.getElementById('btnMobileLayers');
+  if (btn) btn.classList.toggle('active', open);
+  syncMobileBackdrop();
+}
+
+function closeAllMobileSheets() {
+  const sidebar = document.getElementById('sidebarPanel');
+  if (sidebar) sidebar.classList.remove('mobile-open');
+  const sheet = document.getElementById('mobileLayersSheet');
+  if (sheet) {
+    sheet.classList.remove('open');
+    sheet.setAttribute('aria-hidden', 'true');
+  }
+  const btnF = document.getElementById('btnMobileFilters');
+  if (btnF) btnF.classList.remove('active');
+  const btnL = document.getElementById('btnMobileLayers');
+  if (btnL) btnL.classList.remove('active');
+  syncMobileBackdrop();
+}
+
+function initMobileControls() {
+  const btnFilters = document.getElementById('btnMobileFilters');
+  const btnCloseSidebar = document.getElementById('btnCloseMobileSidebar');
+  const btnLayers = document.getElementById('btnMobileLayers');
+  const btnCloseLayers = document.getElementById('btnCloseMobileLayers');
+  const btnFit = document.getElementById('btnMobileFit');
+  const backdrop = document.getElementById('mobileBackdrop');
+
+  if (btnFilters) {
+    btnFilters.addEventListener('click', () => {
+      const isOpen = document.getElementById('sidebarPanel')?.classList.contains('mobile-open');
+      setMobileSidebarOpen(!isOpen);
+    });
+  }
+  if (btnCloseSidebar) {
+    btnCloseSidebar.addEventListener('click', () => setMobileSidebarOpen(false));
+  }
+  if (btnLayers) {
+    btnLayers.addEventListener('click', () => {
+      const isOpen = document.getElementById('mobileLayersSheet')?.classList.contains('open');
+      setMobileLayersOpen(!isOpen);
+    });
+  }
+  if (btnCloseLayers) {
+    btnCloseLayers.addEventListener('click', () => setMobileLayersOpen(false));
+  }
+  if (btnFit) {
+    btnFit.addEventListener('click', () => {
+      closeAllMobileSheets();
+      fitMapToFilteredSites();
+    });
+  }
+  if (backdrop) {
+    backdrop.addEventListener('click', () => closeAllMobileSheets());
+  }
+
+  document.querySelectorAll('[data-mobile-layer]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      setMapLayer(btn.getAttribute('data-mobile-layer'));
+    });
+  });
+
+  const mobileLabels = document.getElementById('mobileToggleLabels');
+  if (mobileLabels) {
+    mobileLabels.addEventListener('click', () => setLabelsVisible(!state.showLabels));
+  }
+  const mobileBlackSoil = document.getElementById('mobileToggleBlackSoil');
+  if (mobileBlackSoil) {
+    mobileBlackSoil.addEventListener('click', () => setBlackSoilVisible(!state.showBlackSoil));
+  }
+
+  // Swipe-down to dismiss dossier bottom sheet on phones
+  const dossier = document.getElementById('dossierDrawer');
+  const dossierHandle = document.getElementById('dossierSheetHandle');
+  const dossierHeader = dossier?.querySelector('.dossier-header');
+  let touchStartY = 0;
+  let touchDeltaY = 0;
+  let draggingSheet = false;
+
+  [dossierHandle, dossierHeader].forEach(el => {
+    if (!el || !dossier) return;
+    el.addEventListener('touchstart', (e) => {
+      if (!FortisMobile.isPhone() || !dossier.classList.contains('open')) return;
+      if (e.target.closest('button')) return;
+      touchStartY = e.touches[0].clientY;
+      touchDeltaY = 0;
+      draggingSheet = true;
+      dossier.style.transition = 'none';
+    }, { passive: true });
+
+    el.addEventListener('touchmove', (e) => {
+      if (!draggingSheet) return;
+      touchDeltaY = Math.max(0, e.touches[0].clientY - touchStartY);
+      dossier.style.transform = `translateY(${touchDeltaY}px)`;
+    }, { passive: true });
+
+    el.addEventListener('touchend', () => {
+      if (!draggingSheet) return;
+      draggingSheet = false;
+      dossier.style.transition = '';
+      dossier.style.transform = '';
+      if (touchDeltaY > 75) {
+        closeSiteDossier();
+      }
+    }, { passive: true });
+  });
+
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') {
+      closeAllMobileSheets();
+      closeSiteDossier();
+    }
+  });
+}
 
 // ==========================================================================
 // EVENT LISTENERS
@@ -1885,40 +2264,15 @@ function initEventListeners() {
   const btnViridis = document.getElementById('btnLayerViridis');
   const btnMapHD = document.getElementById('btnLayerMapHD');
 
-  function setMapLayer(layer) {
-    if (layer !== 'satellite' && state.activeMapLayer === layer) {
-      layer = 'satellite';
-    }
-    state.activeMapLayer = layer;
-    if (btnSatellite) btnSatellite.classList.toggle('active', layer === 'satellite');
-    if (btnHillshade) btnHillshade.classList.toggle('active', layer === 'hillshade');
-    if (btnViridis) btnViridis.classList.toggle('active', layer === 'viridis');
-    if (btnMapHD) btnMapHD.classList.toggle('active', layer === 'map-hd');
-
-    if (map.getLayer('hillshade-layer')) {
-      map.setLayoutProperty('hillshade-layer', 'visibility', layer === 'hillshade' ? 'visible' : 'none');
-    }
-    if (map.getLayer('viridis-layer')) {
-      map.setLayoutProperty('viridis-layer', 'visibility', layer === 'viridis' ? 'visible' : 'none');
-    }
-    if (map.getLayer('map-hd-layer')) {
-      map.setLayoutProperty('map-hd-layer', 'visibility', layer === 'map-hd' ? 'visible' : 'none');
-    }
-  }
-
   if (btnSatellite) btnSatellite.addEventListener('click', () => setMapLayer('satellite'));
   if (btnHillshade) btnHillshade.addEventListener('click', () => setMapLayer('hillshade'));
   if (btnViridis) btnViridis.addEventListener('click', () => setMapLayer('viridis'));
   if (btnMapHD) btnMapHD.addEventListener('click', () => setMapLayer('map-hd'));
 
   const btnLabels = document.getElementById('btnToggleLabels');
-  btnLabels.addEventListener('click', () => {
-    state.showLabels = !state.showLabels;
-    btnLabels.classList.toggle('active', state.showLabels);
-    if (map.getLayer('esri-labels-layer')) {
-      map.setLayoutProperty('esri-labels-layer', 'visibility', state.showLabels ? 'visible' : 'none');
-    }
-  });
+  if (btnLabels) {
+    btnLabels.addEventListener('click', () => setLabelsVisible(!state.showLabels));
+  }
 
   const btnBlackSoil = document.getElementById('btnToggleBlackSoil');
   if (btnBlackSoil) {
@@ -2064,6 +2418,7 @@ function initEventListeners() {
 
   // Fit Map Button
   document.getElementById('btnFitMapToBounds').addEventListener('click', () => {
+    if (FortisMobile.isPhone()) setMobileSidebarOpen(false);
     fitMapToFilteredSites();
   });
 
@@ -2138,6 +2493,10 @@ function initEventListeners() {
   const btnCloseTable = document.getElementById('btnCloseTable');
   btnToggleTable.addEventListener('click', () => {
     const isVis = tableOverlay.style.display !== 'none';
+    if (!isVis && FortisMobile.isPhone()) {
+      closeAllMobileSheets();
+      closeSiteDossier();
+    }
     tableOverlay.style.display = isVis ? 'none' : 'flex';
     if (!isVis) renderTableData();
   });
@@ -2171,7 +2530,14 @@ function fitMapToFilteredSites() {
     }
   });
   if (count > 0) {
-    map.fitBounds(bounds, { padding: 80, duration: 1500 });
+    if (FortisMobile.isPhone()) {
+      map.fitBounds(bounds, {
+        padding: { top: 72, bottom: 96, left: 28, right: 28 },
+        duration: 900
+      });
+    } else {
+      map.fitBounds(bounds, { padding: 80, duration: 1500 });
+    }
   }
 }
 
