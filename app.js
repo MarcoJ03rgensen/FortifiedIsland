@@ -17,7 +17,8 @@ const state = {
   selectedEras: new Set(['PRKZ', 'ARKZ', 'JRKZ', 'AEGJ', 'YGJ']),
   selectedSubPhases: new Set(),
   selectedYgjPhases: new Set(),
-  selectedGraveTypes: new Set(['Urn', 'Cremation', 'Inhumation', 'Chamber', 'Boat', 'Cist', 'Unspecified']),
+  selectedGraveTypes: new Set(), // empty = show all sites; selected types filter inclusively
+  graveTypeMode: 'any', // 'any' (OR) or 'all' (AND)
   weaponsOnly: false,
   monumentsOnly: false,
   selectedParish: 'ALL',
@@ -474,7 +475,7 @@ function addMapDataLayers() {
       const coords = e.features[0].geometry.coordinates.slice();
 
       const gravesText = p.totalGraves > 0 ? `${p.totalGraves} graves` : 'Number of graves unknown';
-      const weaponBadge = p.hasWeapons ? '<span style="color:#38bdf8;"><i class="fa-solid fa-shield"></i> Weapons</span>' : '';
+      const weaponBadge = p.hasWeapons ? '<span style="color:#38bdf8;"><i class="fa-solid fa-shield"></i> Weapon graves</span>' : '';
       const monumentBadge = p.hasMonuments ? '<span style="color:#34d399;"><i class="fa-solid fa-monument"></i> Monument</span>' : '';
 
       const html = `
@@ -813,69 +814,78 @@ function startLiveSyncWatcher() {
 // ==========================================================================
 // SMART FILTER ENGINE (HIERARCHICAL PERIODS & MULTI-FACETS)
 // ==========================================================================
+const GRAVE_TYPE_SPECS = [
+  { key: 'Cremation', field: 'crem_count', btnId: 'typeCrem', sitesId: 'sitesTypeCrem', gravesId: 'countTypeCrem' },
+  { key: 'Inhumation', field: 'inh_count', btnId: 'typeInh', sitesId: 'sitesTypeInh', gravesId: 'countTypeInh' },
+  { key: 'Urn', field: 'urn_count', btnId: 'typeUrn', sitesId: 'sitesTypeUrn', gravesId: 'countTypeUrn' },
+  { key: 'Cist', field: 'cist_count', btnId: 'typeCist', sitesId: 'sitesTypeCist', gravesId: 'countTypeCist' },
+  { key: 'Boat', field: 'boat_count', btnId: 'typeBoat', sitesId: 'sitesTypeBoat', gravesId: 'countTypeBoat' },
+  { key: 'Chamber', field: 'chamber_count', btnId: 'typeChamber', sitesId: 'sitesTypeChamber', gravesId: 'countTypeChamber' },
+  { key: 'Unspecified', field: 'unspecified_count', btnId: 'typeUnspecified', sitesId: 'sitesTypeUnspecified', gravesId: 'countTypeUnspecified' }
+];
+
+const GRAVE_TYPE_FIELD = Object.fromEntries(GRAVE_TYPE_SPECS.map(s => [s.key, s.field]));
+
+function siteMatchesNonGraveFilters(site, q) {
+  // 1. Text Search across key fields
+  if (q) {
+    const matchName = site.stednavn && site.stednavn.toLowerCase().includes(q);
+    const matchAlt = site.alt_stednavm && site.alt_stednavm.toLowerCase().includes(q);
+    const matchNotes = site.Notes && site.Notes.toLowerCase().includes(q);
+    const matchWep = site.Weapons_notes && site.Weapons_notes.toLowerCase().includes(q);
+    const matchMon = site.Monuments_notes && site.Monuments_notes.toLowerCase().includes(q);
+    const matchMuseum = site.NM_and_BMR && site.NM_and_BMR.toLowerCase().includes(q);
+    const matchParish = getParishName(site.stednr).toLowerCase().includes(q);
+    const matchSys = site.systemnr && site.systemnr.toString().includes(q);
+
+    if (!matchName && !matchAlt && !matchNotes && !matchWep && !matchMon && !matchMuseum && !matchParish && !matchSys) {
+      return false;
+    }
+  }
+
+  // 2. Parish Filter
+  if (state.selectedParish !== 'ALL') {
+    const normSiteParish = normalizeStednr(site.stednr);
+    if (normSiteParish !== state.selectedParish) {
+      return false;
+    }
+  }
+
+  // 3. Special Context Toggles
+  if (state.weaponsOnly && site.Weapons_yes_or_no !== 'Yes') {
+    return false;
+  }
+  if (state.monumentsOnly && site.Monuments_yes_or_no !== 'Yes') {
+    return false;
+  }
+
+  // 4. Smart Chronological Periods (Dateringer)
+  // A chosen sub-phase replaces the main period filter. Phases from either menu match together.
+  if (state.selectedSubPhases.size > 0 || state.selectedYgjPhases.size > 0) {
+    const matchesRoman = [...state.selectedSubPhases].some(phase => siteHasSubPhase(site, phase));
+    const matchesYgj = [...state.selectedYgjPhases].some(phase => siteHasYgjPhase(site, phase));
+    if (!matchesRoman && !matchesYgj) return false;
+  } else if (state.selectedEras.size < 5) {
+    const matchesEra = [...state.selectedEras].some(era => siteMatchesEra(site, era));
+    if (!matchesEra) return false;
+  }
+
+  return true;
+}
+
 function applyFilters() {
   const q = state.searchQuery.toLowerCase().trim();
 
   state.filteredSites = state.allSites.filter(site => {
-    // 1. Text Search across key fields
-    if (q) {
-      const matchName = site.stednavn && site.stednavn.toLowerCase().includes(q);
-      const matchAlt = site.alt_stednavm && site.alt_stednavm.toLowerCase().includes(q);
-      const matchNotes = site.Notes && site.Notes.toLowerCase().includes(q);
-      const matchWep = site.Weapons_notes && site.Weapons_notes.toLowerCase().includes(q);
-      const matchMon = site.Monuments_notes && site.Monuments_notes.toLowerCase().includes(q);
-      const matchMuseum = site.NM_and_BMR && site.NM_and_BMR.toLowerCase().includes(q);
-      const matchParish = getParishName(site.stednr).toLowerCase().includes(q);
-      const matchSys = site.systemnr && site.systemnr.toString().includes(q);
+    if (!siteMatchesNonGraveFilters(site, q)) return false;
 
-      if (!matchName && !matchAlt && !matchNotes && !matchWep && !matchMon && !matchMuseum && !matchParish && !matchSys) {
-        return false;
-      }
-    }
-
-    // 2. Parish Filter
-    if (state.selectedParish !== 'ALL') {
-      const normSiteParish = normalizeStednr(site.stednr);
-      if (normSiteParish !== state.selectedParish) {
-        return false;
-      }
-    }
-
-    // 3. Special Context Toggles
-    if (state.weaponsOnly && site.Weapons_yes_or_no !== 'Yes') {
-      return false;
-    }
-    if (state.monumentsOnly && site.Monuments_yes_or_no !== 'Yes') {
-      return false;
-    }
-
-    // 4. Grave Types Filter
-    // Every type checked shows all sites. Unticking a type hides sites that have it.
-    if (state.selectedGraveTypes.size < 7) {
-      const graveTypes = [
-        ['Urn', site.urn_count],
-        ['Cremation', site.crem_count],
-        ['Inhumation', site.inh_count],
-        ['Chamber', site.chamber_count],
-        ['Boat', site.boat_count],
-        ['Cist', site.cist_count],
-        ['Unspecified', site.unspecified_count]
-      ];
-      const hasExcludedType = graveTypes.some(([key, count]) =>
-        !state.selectedGraveTypes.has(key) && count > 0
-      );
-      if (hasExcludedType) return false;
-    }
-
-    // 5. Smart Chronological Periods (Dateringer)
-    // A chosen sub-phase replaces the main period filter. Phases from either menu match together.
-    if (state.selectedSubPhases.size > 0 || state.selectedYgjPhases.size > 0) {
-      const matchesRoman = [...state.selectedSubPhases].some(phase => siteHasSubPhase(site, phase));
-      const matchesYgj = [...state.selectedYgjPhases].some(phase => siteHasYgjPhase(site, phase));
-      if (!matchesRoman && !matchesYgj) return false;
-    } else if (state.selectedEras.size < 5) {
-      const matchesEra = [...state.selectedEras].some(era => siteMatchesEra(site, era));
-      if (!matchesEra) return false;
+    // 5. Grave Types Filter (inclusive: empty = all sites; Any = OR; All = AND)
+    if (state.selectedGraveTypes.size > 0) {
+      const selected = [...state.selectedGraveTypes];
+      const matches = state.graveTypeMode === 'all'
+        ? selected.every(key => (site[GRAVE_TYPE_FIELD[key]] || 0) > 0)
+        : selected.some(key => (site[GRAVE_TYPE_FIELD[key]] || 0) > 0);
+      if (!matches) return false;
     }
 
     return true;
@@ -1077,30 +1087,53 @@ function updateUI() {
 }
 
 function updateGraveTypeCounts() {
-  const specs = [
-    ['countTypeUrn', 'urn_count'],
-    ['countTypeCrem', 'crem_count'],
-    ['countTypeInh', 'inh_count'],
-    ['countTypeChamber', 'chamber_count'],
-    ['countTypeBoat', 'boat_count'],
-    ['countTypeCist', 'cist_count'],
-    ['countTypeUnspecified', 'unspecified_count']
-  ];
-  specs.forEach(([id, field]) => {
-    const el = document.getElementById(id);
-    if (!el) return;
+  const q = state.searchQuery.toLowerCase().trim();
+  const baseSites = state.allSites.filter(site => siteMatchesNonGraveFilters(site, q));
+
+  GRAVE_TYPE_SPECS.forEach(({ key, field, btnId, sitesId, gravesId }) => {
+    const btn = document.getElementById(btnId);
+    const sitesEl = document.getElementById(sitesId);
+    const gravesEl = document.getElementById(gravesId);
+
     let graves = 0;
     let sites = 0;
-    state.allSites.forEach(site => {
+    baseSites.forEach(site => {
       const n = site[field] || 0;
       if (n > 0) {
         graves += n;
         sites += 1;
       }
     });
-    el.textContent = graves.toLocaleString();
-    el.title = `${graves.toLocaleString()} graves at ${sites} ${sites === 1 ? 'site' : 'sites'}`;
+
+    if (sitesEl) sitesEl.textContent = sites.toLocaleString();
+    if (gravesEl) gravesEl.textContent = `${graves.toLocaleString()} ${graves === 1 ? 'grave' : 'graves'}`;
+    if (btn) {
+      const isSelected = state.selectedGraveTypes.has(key);
+      btn.classList.toggle('active', isSelected);
+      btn.classList.toggle('is-empty', sites === 0);
+      btn.setAttribute('aria-pressed', isSelected ? 'true' : 'false');
+      btn.title = `${sites} ${sites === 1 ? 'site' : 'sites'} (${graves.toLocaleString()} ${graves === 1 ? 'grave' : 'graves'})`;
+    }
   });
+
+  const resetBtn = document.getElementById('btnResetGraveTypes');
+  if (resetBtn) {
+    resetBtn.style.opacity = state.selectedGraveTypes.size > 0 ? '1' : '0.45';
+  }
+
+  const note = document.getElementById('graveTypeNote');
+  if (note) {
+    if (state.selectedGraveTypes.size === 0) {
+      note.textContent = 'Click one or more types to filter sites. Badge = matching sites.';
+    } else if (state.selectedGraveTypes.size === 1) {
+      const only = [...state.selectedGraveTypes][0];
+      note.textContent = `Showing sites with ${only === 'Cist' ? 'stone cist' : only.toLowerCase()} graves.`;
+    } else {
+      note.textContent = state.graveTypeMode === 'all'
+        ? `Showing sites that have all ${state.selectedGraveTypes.size} selected grave types.`
+        : `Showing sites with any of the ${state.selectedGraveTypes.size} selected grave types.`;
+    }
+  }
 }
 
 const PERIOD_ERAS = ['PRKZ', 'ARKZ', 'JRKZ', 'AEGJ', 'YGJ'];
@@ -1215,7 +1248,7 @@ function renderMiniList() {
   let html = '';
   state.filteredSites.forEach(site => {
     const isAct = state.selectedSite && (state.selectedSite.systemnr === site.systemnr && state.selectedSite.stednavn === site.stednavn);
-    const wepIcon = site.Weapons_yes_or_no === 'Yes' ? '<i class="fa-solid fa-shield text-cyan" title="Weapons"></i>' : '';
+    const wepIcon = site.Weapons_yes_or_no === 'Yes' ? '<i class="fa-solid fa-shield text-cyan" title="Weapon graves"></i>' : '';
     const monIcon = site.Monuments_yes_or_no === 'Yes' ? '<i class="fa-solid fa-monument text-emerald" title="Monument"></i>' : '';
     const graves = site.Total_graves > 0 ? `${site.Total_graves}g` : '-';
 
@@ -1412,7 +1445,7 @@ function openSiteDossier(site) {
   // Badges
   let tagsHtml = '';
   if (site.Weapons_yes_or_no === 'Yes') {
-    tagsHtml += '<span class="dossier-badge badge-weapon"><i class="fa-solid fa-shield"></i> Weapons</span>';
+    tagsHtml += '<span class="dossier-badge badge-weapon"><i class="fa-solid fa-shield"></i> Weapon graves</span>';
   }
   if (site.Monuments_yes_or_no === 'Yes') {
     tagsHtml += '<span class="dossier-badge badge-monument"><i class="fa-solid fa-monument"></i> Monument</span>';
@@ -1554,14 +1587,14 @@ function openSiteDossier(site) {
       </div>
     </div>
 
-    <!-- Weapons -->
+    <!-- Weapon graves -->
     <div class="dossier-card">
-      <div class="dossier-card-title"><i class="fa-solid fa-shield-halved"></i> Weapons</div>
+      <div class="dossier-card-title"><i class="fa-solid fa-shield-halved"></i> Weapon graves</div>
       <div class="dossier-card-content">
         <div style="margin-bottom:6px;">
           Found: <strong style="color:${site.Weapons_yes_or_no === 'Yes' ? 'var(--primary-cyan)' : 'var(--text-muted)'};">${site.Weapons_yes_or_no || 'No'}</strong>
         </div>
-        <p>${site.Weapons_notes || 'No weapons recorded.'}</p>
+        <p>${site.Weapons_notes || 'No weapon graves recorded.'}</p>
       </div>
     </div>
 
@@ -1992,7 +2025,7 @@ function renderTableData() {
   const thead = document.getElementById('tableHead');
   const tbody = document.getElementById('tableBody');
 
-  const headers = ['System no.', 'Name', 'Other name', 'Parish no.', 'Locality no.', 'Graves', 'Weapons', 'Monuments'];
+  const headers = ['System no.', 'Name', 'Other name', 'Parish no.', 'Locality no.', 'Graves', 'Weapon graves', 'Monuments'];
   thead.innerHTML = `<tr>${headers.map(h => `<th>${h}</th>`).join('')}</tr>`;
 
   const tq = state.tableQuery.toLowerCase().trim();
@@ -2372,25 +2405,34 @@ function initEventListeners() {
     if (ygjMenu && !ygjMenu.hidden) positionPhaseMenu('YGJ', ygjMenu, 390);
   });
 
-  // Grave Types Checkboxes
-  ['Urn', 'Crem', 'Inh', 'Chamber', 'Boat', 'Cist', 'Unspecified'].forEach(typeKey => {
-    const el = document.getElementById(`type${typeKey}`);
-    if (el) {
-      el.addEventListener('change', (e) => {
-        const val = el.value;
-        if (e.target.checked) state.selectedGraveTypes.add(val);
-        else state.selectedGraveTypes.delete(val);
-        applyFilters();
+  // Grave Types Toggle Chips (inclusive multi-select)
+  document.querySelectorAll('#graveTypeChips .grave-chip').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const val = btn.getAttribute('data-grave-type');
+      if (!val) return;
+      if (state.selectedGraveTypes.has(val)) state.selectedGraveTypes.delete(val);
+      else state.selectedGraveTypes.add(val);
+      applyFilters();
+    });
+  });
+
+  // Grave Type Match Mode (Any / All)
+  document.querySelectorAll('#graveModeToggle .mode-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const mode = btn.getAttribute('data-mode');
+      if (!mode || state.graveTypeMode === mode) return;
+      state.graveTypeMode = mode;
+      document.querySelectorAll('#graveModeToggle .mode-btn').forEach(b => {
+        b.classList.toggle('active', b.getAttribute('data-mode') === mode);
       });
-    }
+      if (state.selectedGraveTypes.size > 1) applyFilters();
+      else updateGraveTypeCounts();
+    });
   });
 
   document.getElementById('btnResetGraveTypes').addEventListener('click', () => {
-    state.selectedGraveTypes = new Set(['Urn', 'Cremation', 'Inhumation', 'Chamber', 'Boat', 'Cist', 'Unspecified']);
-    ['typeUrn', 'typeCrem', 'typeInh', 'typeChamber', 'typeBoat', 'typeCist', 'typeUnspecified'].forEach(id => {
-      const el = document.getElementById(id);
-      if (el) el.checked = true;
-    });
+    if (state.selectedGraveTypes.size === 0) return;
+    state.selectedGraveTypes.clear();
     applyFilters();
   });
 

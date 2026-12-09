@@ -29,7 +29,7 @@
   <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css">
 
   <!-- Custom Styles -->
-  <link rel="stylesheet" href="index.css?v=20261209m1">
+  <link rel="stylesheet" href="index.css?v=20261209m3">
 </head>
 
 <body>
@@ -237,7 +237,7 @@
           </div>
           <div class="metric-card">
             <span class="metric-val" id="metricWeapons">0</span>
-            <span class="metric-lbl">Weapons</span>
+            <span class="metric-lbl">Weapon graves</span>
           </div>
           <div class="metric-card">
             <span class="metric-val" id="metricMonuments">0</span>
@@ -249,46 +249,66 @@
         <div class="filter-section">
           <div class="section-title-row">
             <span class="section-title"><i class="fa-solid fa-urn"></i> GRAVE TYPE</span>
-            <button class="btn-link" id="btnResetGraveTypes">Reset</button>
+            <div class="grave-type-actions">
+              <div class="grave-mode-toggle" id="graveModeToggle" role="group" aria-label="Match mode">
+                <button type="button" class="mode-btn active" data-mode="any" title="Match sites with any selected grave type">Any</button>
+                <button type="button" class="mode-btn" data-mode="all" title="Match sites that have all selected grave types">All</button>
+              </div>
+              <button type="button" class="btn-link" id="btnResetGraveTypes">Clear</button>
+            </div>
           </div>
-          <div class="grave-type-chips">
-            <label class="grave-chip">
-              <input type="checkbox" value="Urn" id="typeUrn" checked>
-              <span class="chip-label"><i class="fa-solid fa-fire"></i> Urn</span>
-              <span class="grave-type-count" id="countTypeUrn">0</span>
-            </label>
-            <label class="grave-chip">
-              <input type="checkbox" value="Cremation" id="typeCrem" checked>
-              <span class="chip-label"><i class="fa-solid fa-smoking"></i> Cremation</span>
-              <span class="grave-type-count" id="countTypeCrem">0</span>
-            </label>
-            <label class="grave-chip">
-              <input type="checkbox" value="Inhumation" id="typeInh" checked>
-              <span class="chip-label"><i class="fa-solid fa-skull"></i> Inhumation</span>
-              <span class="grave-type-count" id="countTypeInh">0</span>
-            </label>
-            <label class="grave-chip">
-              <input type="checkbox" value="Chamber" id="typeChamber" checked>
-              <span class="chip-label"><i class="fa-solid fa-door-closed"></i> Chamber</span>
-              <span class="grave-type-count" id="countTypeChamber">0</span>
-            </label>
-            <label class="grave-chip">
-              <input type="checkbox" value="Boat" id="typeBoat" checked>
-              <span class="chip-label"><i class="fa-solid fa-sailboat"></i> Boat</span>
-              <span class="grave-type-count" id="countTypeBoat">0</span>
-            </label>
-            <label class="grave-chip">
-              <input type="checkbox" value="Cist" id="typeCist" checked>
-              <span class="chip-label"><i class="fa-solid fa-boxes-stacked"></i> Stone cist</span>
-              <span class="grave-type-count" id="countTypeCist">0</span>
-            </label>
-            <label class="grave-chip">
-              <input type="checkbox" value="Unspecified" id="typeUnspecified" checked>
-              <span class="chip-label"><i class="fa-solid fa-question"></i> Not specified</span>
-              <span class="grave-type-count" id="countTypeUnspecified">0</span>
-            </label>
+          <div class="grave-type-chips" id="graveTypeChips">
+            <button type="button" class="grave-chip" data-grave-type="Cremation" id="typeCrem" aria-pressed="false">
+              <span class="grave-chip-top">
+                <span class="chip-label"><i class="fa-solid fa-fire-flame-curved"></i> Cremation</span>
+                <span class="grave-type-sites" id="sitesTypeCrem">0</span>
+              </span>
+              <span class="grave-type-graves" id="countTypeCrem">0 graves</span>
+            </button>
+            <button type="button" class="grave-chip" data-grave-type="Inhumation" id="typeInh" aria-pressed="false">
+              <span class="grave-chip-top">
+                <span class="chip-label"><i class="fa-solid fa-skull"></i> Inhumation</span>
+                <span class="grave-type-sites" id="sitesTypeInh">0</span>
+              </span>
+              <span class="grave-type-graves" id="countTypeInh">0 graves</span>
+            </button>
+            <button type="button" class="grave-chip" data-grave-type="Urn" id="typeUrn" aria-pressed="false">
+              <span class="grave-chip-top">
+                <span class="chip-label"><i class="fa-solid fa-fire"></i> Urn</span>
+                <span class="grave-type-sites" id="sitesTypeUrn">0</span>
+              </span>
+              <span class="grave-type-graves" id="countTypeUrn">0 graves</span>
+            </button>
+            <button type="button" class="grave-chip" data-grave-type="Cist" id="typeCist" aria-pressed="false">
+              <span class="grave-chip-top">
+                <span class="chip-label"><i class="fa-solid fa-boxes-stacked"></i> Stone cist</span>
+                <span class="grave-type-sites" id="sitesTypeCist">0</span>
+              </span>
+              <span class="grave-type-graves" id="countTypeCist">0 graves</span>
+            </button>
+            <button type="button" class="grave-chip" data-grave-type="Boat" id="typeBoat" aria-pressed="false">
+              <span class="grave-chip-top">
+                <span class="chip-label"><i class="fa-solid fa-sailboat"></i> Boat</span>
+                <span class="grave-type-sites" id="sitesTypeBoat">0</span>
+              </span>
+              <span class="grave-type-graves" id="countTypeBoat">0 graves</span>
+            </button>
+            <button type="button" class="grave-chip" data-grave-type="Chamber" id="typeChamber" aria-pressed="false">
+              <span class="grave-chip-top">
+                <span class="chip-label"><i class="fa-solid fa-door-closed"></i> Chamber</span>
+                <span class="grave-type-sites" id="sitesTypeChamber">0</span>
+              </span>
+              <span class="grave-type-graves" id="countTypeChamber">0 graves</span>
+            </button>
+            <button type="button" class="grave-chip grave-chip-wide" data-grave-type="Unspecified" id="typeUnspecified" aria-pressed="false">
+              <span class="grave-chip-top">
+                <span class="chip-label"><i class="fa-solid fa-question"></i> Not specified</span>
+                <span class="grave-type-sites" id="sitesTypeUnspecified">0</span>
+              </span>
+              <span class="grave-type-graves" id="countTypeUnspecified">0 graves</span>
+            </button>
           </div>
-          <p class="grave-type-note">Each number is the graves recorded for that type. Untick a type to hide sites that include it.</p>
+          <p class="grave-type-note" id="graveTypeNote">Click one or more types to filter sites. Badge = matching sites.</p>
         </div>
 
         <!-- FEATURES -->
@@ -296,7 +316,7 @@
           <span class="section-title"><i class="fa-solid fa-gem"></i> SHOW ONLY</span>
           <div class="attribute-toggles">
             <div class="toggle-row">
-              <span class="toggle-label"><i class="fa-solid fa-shield text-cyan"></i> Sites with weapons</span>
+              <span class="toggle-label"><i class="fa-solid fa-shield text-cyan"></i> Sites with weapon graves</span>
               <label class="switch">
                 <input type="checkbox" id="filterWeaponsOnly">
                 <span class="slider round"></span>
@@ -589,30 +609,69 @@
         <button class="btn-close-modal" id="btnCloseInfoModal" title="Close"><i class="fa-solid fa-xmark"></i></button>
       </div>
       <div class="modal-body">
-        <h4>Sources</h4>
-        <p>The map shows the sites in <strong>bornholm_graves_master.geojson</strong>, compiled from:</p>
-        <ul>
-          <li><strong>Fund og Fortidsminder</strong> (Slots- og Kulturstyrelsen) – national site register.</li>
-          <li><strong>Lutz, L. H. (2010)</strong>: <em>Die Insel in der Mitte: Bornholm im 2.–4. Jahrhundert</em> – 39
-            catalogue sites and 23 additional sites.</li>
-          <li><strong>Jørgensen, L. (1985)</strong>: <em>Gravpladser og samfundsforhold på Bornholm i perioden 175–975
-              e.Kr.</em> – 18 additional sites.</li>
-          <li><strong>Foss, P. (1989)</strong>: <em>Baunegård – grave fra yngre romersk og ældre germansk
-              jernalder</em>.</li>
-          <li><strong>Nielsen, F. O. (2026)</strong>: <em>Oversigt over gravpladser fra ældre jernalder på Bornholm</em>
-            (Bornholms Museum, unpublished).</li>
-        </ul>
-        <h4>Live updates</h4>
-        <p>Changes saved to <code>bornholm_graves_master.geojson</code> show up on the map automatically.</p>
+        <h4>Dataset</h4>
+        <p>
+          <strong>Fortis Cemeteries Explorer</strong> maps Iron Age and Viking Age burial sites on Bornholm, Denmark
+          (c. 500 BCE – 1050 CE), loaded from <code>bornholm_graves_master.geojson</code>. The catalog contains
+          <strong>189 sites</strong> (145 georeferenced cemeteries shown on the map in WGS84 / UTM32N and 44
+          literature-only sites without recorded coordinates, accessible via search, the table view, and exports).
+          Grave counts reflect minimum recorded totals broken down by burial rite, weapon graves, monuments, and
+          chronological sub-phases. Five major <strong>black soil sites</strong> can also be toggled on the map.
+        </p>
+
+        <h4>Map layers &amp; exports</h4>
+        <p>
+          Switch between <strong>Esri Satellite</strong> imagery, <strong>0.4 m LiDAR Hillshade</strong>,
+          <strong>Viridis</strong> elevation relief, and the <strong>1805 historical map</strong> of Bornholm.
+          Filtered selections or the full catalog can be downloaded as Shapefile (<code>.zip</code>), GeoJSON, CSV,
+          JSON, custom-column extracts via <strong>Field Export</strong>, or publication plates via
+          <strong>Stylized Map Studio</strong>.
+        </p>
+
         <h4>Periods</h4>
         <ul>
           <li><strong>Pre-Roman Iron Age</strong> – Førromersk jernalder (c. 500 BCE – 1 CE)</li>
           <li><strong>Early Roman Iron Age</strong> – Ældre romersk jernalder (c. 1–160 CE)</li>
-          <li><strong>Late Roman Iron Age</strong> – Yngre romersk jernalder (c. 160–375/400 CE)</li>
-          <li><strong>Migration Period</strong> – Folkevandringstid / ældre germansk jernalder (c. 375/400–550 CE)
-          </li>
-          <li><strong>Late Germanic &amp; Viking Age</strong> – Merovingertid, vendeltid og vikingetid (c. 550–1050
-            CE)</li>
+          <li><strong>Late Roman Iron Age</strong> – Yngre romersk jernalder (c. 160–375/400 CE; sub-phases B2/C1a–C3)</li>
+          <li><strong>Migration Period</strong> – Folkevandringstid / ældre germansk jernalder (c. 375/400–550 CE)</li>
+          <li><strong>Late Germanic &amp; Viking Age</strong> – Yngre germansk jernalder og vikingetid (c. 550–1050 CE;
+            Phases 1 A–B, 1 C–D, 2 A–C, and Viking Age)</li>
+        </ul>
+
+        <h4>Sources</h4>
+        <p>Compiled from the Danish national site register and published archaeological literature:</p>
+        <ul class="modal-sources-list">
+          <li><strong>Fund og Fortidsminder</strong> (Slots- og Kulturstyrelsen) – Danish national register of
+            archaeological sites and monuments.</li>
+          <li><strong>Vedel, E. (1870)</strong>: <em>Om de Bornholmske Brandpletter</em> (Aarbøger for Nordisk
+            Oldkyndighed og Historie, 1870).</li>
+          <li><strong>Vedel, E. (1872)</strong>: <em>Kjæmpehøje og Oldsager paa Bornholm</em> (Aarbøger for Nordisk
+            Oldkyndighed og Historie, 1872).</li>
+          <li><strong>Vedel, E. (1878)</strong>: <em>Nyere Undersøgelser angaaende Jernalderen paa Bornholm</em>
+            (Aarbøger for Nordisk Oldkyndighed og Historie, 1878, pp. 163–198).</li>
+          <li><strong>Vedel, E. (1886)</strong>: <em>Bornholms Oldtidsminder og Oldsager</em> (Kjøbenhavn: G.E.C.
+            Gad).</li>
+          <li><strong>Vedel, E. (1890)</strong>: <em>Bornholms Oldtidsminder og Oldsager. Tillæg</em> (Aarbøger for
+            Nordisk Oldkyndighed og Historie, 1890, pp. 1–104).</li>
+          <li><strong>Vedel, E. (1897)</strong>: <em>Efterskrift til Bornholms Oldtidsminder</em> (Kjøbenhavn: G.E.C.
+            Gad).</li>
+          <li><strong>Lutz, L. Heidemann (2010)</strong>: <em>Die Insel in der Mitte: Bornholm im 2.–4. Jahrhundert:
+              regionale und vergleichende Untersuchungen der jüngerkaiserzeitlichen Grabfunde</em> (Rahden/Westf.:
+            Leidorf).</li>
+          <li><strong>Jørgensen, Lars (1985)</strong>: <em>Gravpladser og samfundsforhold på Bornholm i perioden
+              175–975 e.Kr.</em></li>
+          <li><strong>Jørgensen, Lars (1987)</strong>: <em>En bornholmerpige fra 700-årene</em>.</li>
+          <li><strong>Jørgensen, Lars (1989)</strong>: <em>En kronologi for yngre romersk og ældre germansk jernalder
+              på Bornholm</em> (Simblegård–Trelleborg, Arkæologiske Skrifter 3).</li>
+          <li><strong>Jørgensen, Lars (1990)</strong>: <em>Bækkegård og Glasergård: Romersk og germansk jernalder på
+              Bornholm</em>.</li>
+          <li><strong>Lyngstrøm, Henriette (1989)</strong>: <em>Lousgaard – et hundrede år efter J.A. Jørgensen og E.
+              Vedel</em>.</li>
+          <li><strong>Nørgård Jørgensen, A. (1999)</strong>: <em>Waffen und Gräber: Typologische und chronologische
+              Studien zu skandinavischen Waffengräbern 520/30 bis 900 n. Chr.</em> (Nordiske Fortidsminder 17,
+            København).</li>
+          <li><strong>Foss, Pernille (1989)</strong>: <em>Baunegård – grave fra yngre romersk og ældre germansk
+              jernalder</em> (Arkæologiske Skrifter 3, pp. 131–155).</li>
         </ul>
       </div>
     </div>
@@ -703,7 +762,7 @@
             <label class="sm-swatch-field">Fill <input type="color" id="smFill" value="#fbbf24"></label>
           </div>
           <div class="sm-color-row" id="smTypeColors">
-            <label class="sm-swatch-field">Weapon Cemetery<input type="color" id="smColorWeapons" value="#38bdf8"></label>
+            <label class="sm-swatch-field">Weapon graves<input type="color" id="smColorWeapons" value="#38bdf8"></label>
             <label class="sm-swatch-field">Monuments <input type="color" id="smColorMonuments" value="#34d399"></label>
             <label class="sm-swatch-field">Other <input type="color" id="smColorOther" value="#fbbf24"></label>
           </div>
@@ -874,8 +933,8 @@
   <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
   <script src="shpwrite.js"></script>
   <script src="metadata.js?v=1"></script>
-  <script src="app.js?v=20261209m1"></script>
-  <script src="field-export.js?v=5"></script>
+  <script src="app.js?v=20261209m2"></script>
+  <script src="field-export.js?v=6"></script>
   <script src="stylized-map-export.js?v=18"></script>
 </body>
 

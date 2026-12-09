@@ -749,10 +749,11 @@ body::before {
 }
 
 .metric-lbl {
-  font-size: 10px;
+  font-size: 9.5px;
+  line-height: 1.2;
   color: var(--text-muted);
   text-transform: uppercase;
-  letter-spacing: 0.5px;
+  letter-spacing: 0.4px;
   margin-top: 2px;
   font-weight: 600;
 }
@@ -978,6 +979,44 @@ body::before {
 }
 
 /* Grave Types Chips */
+.grave-type-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.grave-mode-toggle {
+  display: inline-flex;
+  background: rgba(6, 24, 17, 0.72);
+  border: 1px solid rgba(52, 211, 153, 0.28);
+  border-radius: var(--radius-full);
+  padding: 2px;
+  gap: 2px;
+}
+
+.grave-mode-toggle .mode-btn {
+  background: transparent;
+  border: none;
+  color: var(--text-dim);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.3px;
+  padding: 2px 8px;
+  border-radius: var(--radius-full);
+  cursor: pointer;
+  transition: all 0.18s ease;
+}
+
+.grave-mode-toggle .mode-btn:hover {
+  color: #ffffff;
+}
+
+.grave-mode-toggle .mode-btn.active {
+  background: rgba(16, 185, 129, 0.42);
+  color: #ffffff;
+  box-shadow: 0 0 8px rgba(16, 185, 129, 0.25);
+}
+
 .grave-type-chips {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -985,24 +1024,46 @@ body::before {
 }
 
 .grave-chip {
+  appearance: none;
   display: flex;
-  align-items: center;
-  background: rgba(14, 48, 35, 0.75);
+  flex-direction: column;
+  align-items: stretch;
+  gap: 3px;
+  background: rgba(14, 48, 35, 0.72);
   border: 1px solid rgba(52, 211, 153, 0.22);
-  padding: 7px 10px;
+  padding: 8px 10px;
   border-radius: var(--radius-sm);
   cursor: pointer;
-  transition: all 0.2s ease;
+  text-align: left;
+  color: #ffffff;
+  font-family: inherit;
+  transition: all 0.18s ease;
+}
+
+.grave-chip-wide {
+  grid-column: 1 / -1;
 }
 
 .grave-chip:hover {
-  background: rgba(22, 68, 50, 0.88);
-  border-color: rgba(52, 211, 153, 0.5);
+  background: rgba(22, 68, 50, 0.9);
+  border-color: rgba(52, 211, 153, 0.55);
 }
 
-.grave-chip input {
-  margin-right: 8px;
-  accent-color: var(--accent-mint);
+.grave-chip.active {
+  background: linear-gradient(135deg, rgba(16, 185, 129, 0.4), rgba(20, 184, 166, 0.32));
+  border-color: var(--accent-mint);
+  box-shadow: 0 0 12px rgba(52, 211, 153, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.14);
+}
+
+.grave-chip.is-empty:not(.active) {
+  opacity: 0.48;
+}
+
+.grave-chip-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
 }
 
 .grave-chip .chip-label {
@@ -1011,17 +1072,48 @@ body::before {
   display: flex;
   align-items: center;
   gap: 6px;
-  font-weight: 500;
+  font-weight: 600;
   min-width: 0;
+  white-space: nowrap;
 }
 
-.grave-type-count {
-  margin-left: auto;
-  font-family: var(--font-mono);
+.grave-chip .chip-label i {
+  color: var(--accent-mint);
   font-size: 11px;
-  font-weight: 600;
+  width: 13px;
+  text-align: center;
+  flex-shrink: 0;
+}
+
+.grave-type-sites {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-weight: 700;
+  color: #d1fae5;
+  background: rgba(52, 211, 153, 0.18);
+  border: 1px solid rgba(52, 211, 153, 0.35);
+  padding: 1px 6px;
+  border-radius: var(--radius-full);
+  flex-shrink: 0;
+}
+
+.grave-chip.active .grave-type-sites {
+  background: var(--accent-mint);
+  border-color: var(--accent-mint);
+  color: #042014;
+}
+
+.grave-type-graves {
+  font-family: var(--font-mono);
+  font-size: 10px;
   color: #a7f3d0;
-  padding-left: 8px;
+  opacity: 0.85;
+  padding-left: 19px;
+}
+
+.grave-chip.active .grave-type-graves {
+  color: #ecfdf5;
+  opacity: 0.95;
 }
 
 .grave-type-note {
@@ -2092,7 +2184,11 @@ input:checked+.slider:before {
 
 .glass-modal {
   width: 90%;
-  max-width: 600px;
+  max-width: 680px;
+  max-height: 86vh;
+  max-height: 86dvh;
+  display: flex;
+  flex-direction: column;
   background: linear-gradient(160deg, rgba(14, 48, 35, 0.97), rgba(6, 24, 17, 0.99));
   border: 1px solid rgba(52, 211, 153, 0.4);
   border-radius: var(--radius-lg);
@@ -2120,6 +2216,7 @@ input:checked+.slider:before {
   border-bottom: 1px solid rgba(52, 211, 153, 0.25);
   padding-bottom: 14px;
   margin-bottom: 16px;
+  flex-shrink: 0;
 }
 
 .modal-header h3 {
@@ -2145,6 +2242,18 @@ input:checked+.slider:before {
   font-size: 13px;
   color: #f1f5f9;
   line-height: 1.6;
+  overflow-y: auto;
+  padding-right: 6px;
+  -webkit-overflow-scrolling: touch;
+}
+
+.modal-body::-webkit-scrollbar {
+  width: 5px;
+}
+
+.modal-body::-webkit-scrollbar-thumb {
+  background: rgba(52, 211, 153, 0.28);
+  border-radius: 4px;
 }
 
 .modal-body h4 {
@@ -2155,9 +2264,17 @@ input:checked+.slider:before {
   letter-spacing: 0.5px;
 }
 
+.modal-body h4:first-child {
+  margin-top: 0;
+}
+
 .modal-body ul {
   padding-left: 20px;
   margin-bottom: 10px;
+}
+
+.modal-sources-list li {
+  margin-bottom: 6px;
 }
 
 /* Custom MapLibre Popups */
