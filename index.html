@@ -29,7 +29,7 @@
   <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css">
 
   <!-- Custom Styles -->
-  <link rel="stylesheet" href="index.css?v=20261209m3">
+  <link rel="stylesheet" href="index.css?v=20261216b">
 </head>
 
 <body>
@@ -184,6 +184,19 @@
               <div class="dropdown-card-desc" id="descGeoLibre">Opens the Bornholm graves layer in GeoLibre</div>
             </div>
           </a>
+          <div class="dropdown-divider"></div>
+
+          <div class="dropdown-section-title">SHARE</div>
+          <a href="#" id="btnOpenQrFromExport" class="dropdown-card-item">
+            <div class="dropdown-card-icon shp-badge"><i class="fa-solid fa-qrcode"></i></div>
+            <div class="dropdown-card-details">
+              <div class="dropdown-card-title">
+                <span>Site QR Codes</span>
+                <span class="file-ext-badge ext-zip">.SVG / .PNG</span>
+              </div>
+              <div class="dropdown-card-desc">Download print-ready QR codes to share this site</div>
+            </div>
+          </a>
         </div>
       </div>
 
@@ -192,6 +205,9 @@
       </button>
       <button class="glass-btn" id="btnToggleTable" title="Show table">
         <i class="fa-solid fa-table-list"></i>
+      </button>
+      <button class="glass-btn" id="btnQrModal" title="Share site &amp; download QR codes">
+        <i class="fa-solid fa-qrcode"></i>
       </button>
       <button class="glass-btn" id="btnInfoModal" title="About this data">
         <i class="fa-solid fa-circle-info"></i>
@@ -251,8 +267,10 @@
             <span class="section-title"><i class="fa-solid fa-urn"></i> GRAVE TYPE</span>
             <div class="grave-type-actions">
               <div class="grave-mode-toggle" id="graveModeToggle" role="group" aria-label="Match mode">
-                <button type="button" class="mode-btn active" data-mode="any" title="Match sites with any selected grave type">Any</button>
-                <button type="button" class="mode-btn" data-mode="all" title="Match sites that have all selected grave types">All</button>
+                <button type="button" class="mode-btn active" data-mode="any"
+                  title="Match sites with any selected grave type">Any</button>
+                <button type="button" class="mode-btn" data-mode="all"
+                  title="Match sites that have all selected grave types">All</button>
               </div>
               <button type="button" class="btn-link" id="btnResetGraveTypes">Clear</button>
             </div>
@@ -286,29 +304,16 @@
               </span>
               <span class="grave-type-graves" id="countTypeCist">0 graves</span>
             </button>
-            <button type="button" class="grave-chip" data-grave-type="Boat" id="typeBoat" aria-pressed="false">
+            <button type="button" class="grave-chip grave-chip-wide" data-grave-type="Boat" id="typeBoat" aria-pressed="false">
               <span class="grave-chip-top">
                 <span class="chip-label"><i class="fa-solid fa-sailboat"></i> Boat</span>
                 <span class="grave-type-sites" id="sitesTypeBoat">0</span>
               </span>
               <span class="grave-type-graves" id="countTypeBoat">0 graves</span>
             </button>
-            <button type="button" class="grave-chip" data-grave-type="Chamber" id="typeChamber" aria-pressed="false">
-              <span class="grave-chip-top">
-                <span class="chip-label"><i class="fa-solid fa-door-closed"></i> Chamber</span>
-                <span class="grave-type-sites" id="sitesTypeChamber">0</span>
-              </span>
-              <span class="grave-type-graves" id="countTypeChamber">0 graves</span>
-            </button>
-            <button type="button" class="grave-chip grave-chip-wide" data-grave-type="Unspecified" id="typeUnspecified" aria-pressed="false">
-              <span class="grave-chip-top">
-                <span class="chip-label"><i class="fa-solid fa-question"></i> Not specified</span>
-                <span class="grave-type-sites" id="sitesTypeUnspecified">0</span>
-              </span>
-              <span class="grave-type-graves" id="countTypeUnspecified">0 graves</span>
-            </button>
           </div>
-          <p class="grave-type-note" id="graveTypeNote">Click one or more types to filter sites. Badge = matching sites.</p>
+          <p class="grave-type-note" id="graveTypeNote">Click one or more types to filter sites. Badge = matching sites.
+          </p>
         </div>
 
         <!-- FEATURES -->
@@ -390,7 +395,10 @@
           <div class="section-title-row">
             <span class="section-title"><i class="fa-solid fa-list-check"></i> SITES (<span
                 id="resultsListCount">0</span>)</span>
-            <button class="btn-link" id="btnFitMapToBounds" title="Zoom to show all listed sites">Zoom to all</button>
+            <div class="results-header-actions">
+              <button type="button" class="btn-link" id="btnSortSites" title="Toggle sort order (most graves vs A–Å)">Graves ↓</button>
+              <button type="button" class="btn-link" id="btnFitMapToBounds" title="Zoom to show all listed sites">Zoom to all</button>
+            </div>
           </div>
           <div class="sites-mini-list" id="sitesMiniList">
             <!-- Dynamically populated list items -->
@@ -422,16 +430,19 @@
                 <i class="fa-solid fa-chevron-down"></i>
               </span>
             </button>
-            <button class="era-pill active" data-era="AEGJ" style="--years: 175" title="Ældre germansk jernalder / Folkevandringstid">
+            <button class="era-pill active" data-era="AEGJ" style="--years: 175"
+              title="Ældre germansk jernalder / Folkevandringstid">
               <span class="era-name">Migration Period</span>
               <span class="era-date">c. 375/400–550 CE</span>
               <span class="era-count" id="countEraAEGJ">0</span>
             </button>
-            <button class="era-pill active" data-era="YGJ" style="--years: 500" title="Yngre germansk jernalder og vikingetid">
+            <button class="era-pill active" data-era="YGJ" style="--years: 500"
+              title="Yngre germansk jernalder og vikingetid">
               <span class="era-name">Late Germanic &amp; Viking Age</span>
               <span class="era-date">c. 550–1050 CE</span>
               <span class="era-count" id="countEraYGJ">0</span>
-              <span class="era-subphase-toggle" id="btnYgjPhases" title="Late Germanic and Viking Age phases" role="button">
+              <span class="era-subphase-toggle" id="btnYgjPhases" title="Late Germanic and Viking Age phases"
+                role="button">
                 <i class="fa-solid fa-chevron-down"></i>
               </span>
             </button>
@@ -452,47 +463,47 @@
           <div class="phase-dropdown-list" id="ygjPhaseChipsContainer"></div>
         </div>
       </div>
-    <section class="map-container" id="mapContainer">
-      <div id="map"></div>
+      <section class="map-container" id="mapContainer">
+        <div id="map"></div>
 
-      <!-- Map Floating Overlay Badges -->
-      <div class="map-floating-overlay-top">
-        <div class="glass-badge" id="zoomLevelBadge">
-          Zoom 10.4
+        <!-- Map Floating Overlay Badges -->
+        <div class="map-floating-overlay-top">
+          <div class="glass-badge" id="zoomLevelBadge">
+            Zoom 10.4
+          </div>
         </div>
-      </div>
 
-      <!-- Floating Map Legend -->
-      <div class="map-floating-legend glass-panel">
-        <div class="legend-header">
-          <span>Legend</span>
-          <button class="btn-close-tiny" id="btnToggleLegend"><i class="fa-solid fa-chevron-up"></i></button>
+        <!-- Floating Map Legend -->
+        <div class="map-floating-legend glass-panel">
+          <div class="legend-header">
+            <span>Legend</span>
+            <button class="btn-close-tiny" id="btnToggleLegend"><i class="fa-solid fa-chevron-up"></i></button>
+          </div>
+          <div class="legend-content" id="legendContent">
+            <div class="legend-item">
+              <span class="legend-dot marker-elite"></span>
+              <span>Weapon graves</span>
+            </div>
+            <div class="legend-item">
+              <span class="legend-dot marker-monument"></span>
+              <span>Mounds / standing stones</span>
+            </div>
+            <div class="legend-item">
+              <span class="legend-dot marker-standard"></span>
+              <span>Other cemeteries</span>
+            </div>
+            <div class="legend-divider"></div>
+            <div class="legend-item" id="legendBlackSoil">
+              <span class="legend-star" aria-hidden="true">★</span>
+              <span>Black soil sites</span>
+            </div>
+            <div class="legend-item">
+              <span class="legend-size-demo"></span>
+              <span class="legend-size-text">Larger dot = more graves</span>
+            </div>
+          </div>
         </div>
-        <div class="legend-content" id="legendContent">
-          <div class="legend-item">
-            <span class="legend-dot marker-elite"></span>
-            <span>Weapon graves</span>
-          </div>
-          <div class="legend-item">
-            <span class="legend-dot marker-monument"></span>
-            <span>Mounds / standing stones</span>
-          </div>
-          <div class="legend-item">
-            <span class="legend-dot marker-standard"></span>
-            <span>Other cemeteries</span>
-          </div>
-          <div class="legend-divider"></div>
-          <div class="legend-item" id="legendBlackSoil">
-            <span class="legend-star" aria-hidden="true">★</span>
-            <span>Black soil sites</span>
-          </div>
-          <div class="legend-item">
-            <span class="legend-size-demo"></span>
-            <span class="legend-size-text">Larger dot = more graves</span>
-          </div>
-        </div>
-      </div>
-    </section>
+      </section>
     </section>
 
     <!-- Right Drawer: Site details -->
@@ -632,7 +643,8 @@
         <ul>
           <li><strong>Pre-Roman Iron Age</strong> – Førromersk jernalder (c. 500 BCE – 1 CE)</li>
           <li><strong>Early Roman Iron Age</strong> – Ældre romersk jernalder (c. 1–160 CE)</li>
-          <li><strong>Late Roman Iron Age</strong> – Yngre romersk jernalder (c. 160–375/400 CE; sub-phases B2/C1a–C3)</li>
+          <li><strong>Late Roman Iron Age</strong> – Yngre romersk jernalder (c. 160–375/400 CE; sub-phases B2/C1a–C3)
+          </li>
           <li><strong>Migration Period</strong> – Folkevandringstid / ældre germansk jernalder (c. 375/400–550 CE)</li>
           <li><strong>Late Germanic &amp; Viking Age</strong> – Yngre germansk jernalder og vikingetid (c. 550–1050 CE;
             Phases 1 A–B, 1 C–D, 2 A–C, and Viking Age)</li>
@@ -673,6 +685,102 @@
           <li><strong>Foss, Pernille (1989)</strong>: <em>Baunegård – grave fra yngre romersk og ældre germansk
               jernalder</em> (Arkæologiske Skrifter 3, pp. 131–155).</li>
         </ul>
+      </div>
+    </div>
+  </div>
+
+  <!-- Share & Download QR Codes Modal -->
+  <div class="glass-modal-backdrop" id="qrModalBackdrop" style="display:none;">
+    <div class="glass-modal glass-modal-wide">
+      <div class="modal-header">
+        <h3><i class="fa-solid fa-qrcode"></i> Share with a QR Code</h3>
+        <button class="btn-close-modal" id="btnCloseQrModal" title="Close" aria-label="Close">
+          <i class="fa-solid fa-xmark"></i>
+        </button>
+      </div>
+      <div class="modal-body">
+        <p class="qr-modal-intro">
+          Scan directly or download a print-ready QR code for posters, slides, or handouts.
+          All three variants link directly to <strong>Fortis Cemeteries Explorer</strong>.
+        </p>
+
+        <div class="qr-quality-note">
+          <i class="fa-solid fa-circle-info"></i>
+          <span><strong>Highest quality:</strong> Choose <strong>SVG</strong> for the sharpest print result at any size
+            (vector). <strong>PNG</strong> downloads are exported at <strong>600 DPI</strong> (2400 × 2400 px, 4 in).</span>
+        </div>
+
+        <div class="qr-share-url-row">
+          <span class="qr-share-url-text" id="qrShareUrlText">https://fortis.marcojorgensen.com</span>
+          <button type="button" class="glass-btn btn-sm btn-primary-glass" id="btnCopySiteUrl">
+            <i class="fa-regular fa-copy"></i> Copy link
+          </button>
+        </div>
+
+        <div class="qr-variants-grid">
+          <div class="qr-card">
+            <div class="qr-preview-box">
+              <img src="assets/qr-fortis-green.svg" alt="Fortis Cemeteries Explorer QR code (Emerald Green)"
+                loading="lazy">
+            </div>
+            <div class="qr-card-meta">
+              <div class="qr-card-title">Emerald Green</div>
+              <div class="qr-card-desc">Print-ready vector · 4 in CMYK</div>
+            </div>
+            <div class="qr-card-actions">
+              <a href="assets/qr-fortis-green.svg" download="fortis-cemeteries-qr-green.svg"
+                class="glass-btn btn-sm btn-primary-glass qr-dl-btn">
+                <i class="fa-solid fa-download"></i> SVG
+              </a>
+              <button type="button" class="glass-btn btn-sm qr-dl-btn"
+                data-qr-png="assets/qr-fortis-green.svg" data-qr-name="fortis-cemeteries-qr-green-600dpi.png">
+                <i class="fa-solid fa-image"></i> PNG (600 DPI)
+              </button>
+            </div>
+          </div>
+
+          <div class="qr-card">
+            <div class="qr-preview-box qr-preview-dark">
+              <img src="assets/qr-fortis-white.svg" alt="Fortis Cemeteries Explorer QR code (Pure White)"
+                loading="lazy">
+            </div>
+            <div class="qr-card-meta">
+              <div class="qr-card-title">Pure White</div>
+              <div class="qr-card-desc">Ideal for dark posters &amp; slides</div>
+            </div>
+            <div class="qr-card-actions">
+              <a href="assets/qr-fortis-white.svg" download="fortis-cemeteries-qr-white.svg"
+                class="glass-btn btn-sm btn-primary-glass qr-dl-btn">
+                <i class="fa-solid fa-download"></i> SVG
+              </a>
+              <button type="button" class="glass-btn btn-sm qr-dl-btn"
+                data-qr-png="assets/qr-fortis-white.svg" data-qr-name="fortis-cemeteries-qr-white-600dpi.png">
+                <i class="fa-solid fa-image"></i> PNG (600 DPI)
+              </button>
+            </div>
+          </div>
+
+          <div class="qr-card">
+            <div class="qr-preview-box">
+              <img src="assets/qr-fortis-cyan.svg" alt="Fortis Cemeteries Explorer QR code (Cyan Blue)"
+                loading="lazy">
+            </div>
+            <div class="qr-card-meta">
+              <div class="qr-card-title">Cyan Ocean</div>
+              <div class="qr-card-desc">Print-ready vector · 4 in CMYK</div>
+            </div>
+            <div class="qr-card-actions">
+              <a href="assets/qr-fortis-cyan.svg" download="fortis-cemeteries-qr-cyan.svg"
+                class="glass-btn btn-sm btn-primary-glass qr-dl-btn">
+                <i class="fa-solid fa-download"></i> SVG
+              </a>
+              <button type="button" class="glass-btn btn-sm qr-dl-btn"
+                data-qr-png="assets/qr-fortis-cyan.svg" data-qr-name="fortis-cemeteries-qr-cyan-600dpi.png">
+                <i class="fa-solid fa-image"></i> PNG (600 DPI)
+              </button>
+            </div>
+          </div>
+        </div>
       </div>
     </div>
   </div>
@@ -912,11 +1020,12 @@
           <div class="sm-legend" id="smLegend"></div>
           <div class="sm-north" id="smNorth" aria-hidden="true">
             <svg viewBox="0 0 64 72" width="36" height="40">
-              <circle cx="32" cy="28" r="20" fill="none" stroke="currentColor" stroke-width="1.2" opacity="0.45"/>
-              <circle cx="32" cy="28" r="3" fill="currentColor"/>
-              <polygon points="32,6 36,28 32,24 28,28" fill="currentColor"/>
-              <polygon points="32,50 28,28 32,32 36,28" fill="currentColor" opacity="0.35"/>
-              <text x="32" y="70" text-anchor="middle" font-size="11" font-family="Cinzel, serif" font-weight="700">N</text>
+              <circle cx="32" cy="28" r="20" fill="none" stroke="currentColor" stroke-width="1.2" opacity="0.45" />
+              <circle cx="32" cy="28" r="3" fill="currentColor" />
+              <polygon points="32,6 36,28 32,24 28,28" fill="currentColor" />
+              <polygon points="32,50 28,28 32,32 36,28" fill="currentColor" opacity="0.35" />
+              <text x="32" y="70" text-anchor="middle" font-size="11" font-family="Cinzel, serif"
+                font-weight="700">N</text>
             </svg>
           </div>
           <div class="sm-scale" id="smScale"></div>
@@ -933,7 +1042,7 @@
   <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
   <script src="shpwrite.js"></script>
   <script src="metadata.js?v=1"></script>
-  <script src="app.js?v=20261209m2"></script>
+  <script src="app.js?v=20261216b"></script>
   <script src="field-export.js?v=6"></script>
   <script src="stylized-map-export.js?v=18"></script>
 </body>

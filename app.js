@@ -24,6 +24,7 @@ const state = {
   selectedParish: 'ALL',
   searchQuery: '',
   tableQuery: '',
+  siteSort: 'graves', // 'graves' (most matching graves first) or 'name' (Danish A–Å)
   activeMapLayer: 'satellite', // 'satellite', 'hillshade', 'map-hd'
   showLabels: true,
   showBlackSoil: true,
@@ -474,7 +475,11 @@ function addMapDataLayers() {
       const p = e.features[0].properties;
       const coords = e.features[0].geometry.coordinates.slice();
 
-      const gravesText = p.totalGraves > 0 ? `${p.totalGraves} graves` : 'Number of graves unknown';
+      const gravesText = p.totalGraves > 0
+        ? (p.isGraveFiltered && p.siteTotalGraves > p.totalGraves
+          ? `${p.totalGraves} matching (${p.siteTotalGraves} total)`
+          : `${p.totalGraves} graves`)
+        : 'Number of graves unknown';
       const weaponBadge = p.hasWeapons ? '<span style="color:#38bdf8;"><i class="fa-solid fa-shield"></i> Weapon graves</span>' : '';
       const monumentBadge = p.hasMonuments ? '<span style="color:#34d399;"><i class="fa-solid fa-monument"></i> Monument</span>' : '';
 
@@ -631,7 +636,9 @@ function updateMapData() {
           stednr: site.stednr,
           loknr: site.loknr,
           parishName: getParishName(site.stednr),
-          totalGraves: parseInt(site.Total_graves) || 0,
+          totalGraves: getDisplayGraveCount(site),
+          siteTotalGraves: parseInt(site.Total_graves) || 0,
+          isGraveFiltered: state.selectedGraveTypes.size > 0,
           hasWeapons: site.Weapons_yes_or_no === 'Yes',
           hasMonuments: site.Monuments_yes_or_no === 'Yes'
         }
@@ -778,7 +785,12 @@ function processParsedData(data) {
     boat_count: riteCount(r, 'Graves per type: Boat grave'),
     chamber_count: riteCount(r, 'Graves per type: Chamber grave'),
     cist_count: riteCount(r, 'Graves per type: Stone cist'),
-    unspecified_count: riteCount(r, 'Graves per type: Not specified')
+    unspecified_count: riteCount(r, 'Graves per type: Not specified'),
+    has_period_rite_data: (
+      periodRiteCount(r, 'urn') > 0 ||
+      periodRiteCount(r, 'cremation') > 0 ||
+      periodRiteCount(r, 'inhumation') > 0
+    )
   }));
 
   populateParishDropdown();
@@ -815,16 +827,97 @@ function startLiveSyncWatcher() {
 // SMART FILTER ENGINE (HIERARCHICAL PERIODS & MULTI-FACETS)
 // ==========================================================================
 const GRAVE_TYPE_SPECS = [
-  { key: 'Cremation', field: 'crem_count', btnId: 'typeCrem', sitesId: 'sitesTypeCrem', gravesId: 'countTypeCrem' },
-  { key: 'Inhumation', field: 'inh_count', btnId: 'typeInh', sitesId: 'sitesTypeInh', gravesId: 'countTypeInh' },
-  { key: 'Urn', field: 'urn_count', btnId: 'typeUrn', sitesId: 'sitesTypeUrn', gravesId: 'countTypeUrn' },
-  { key: 'Cist', field: 'cist_count', btnId: 'typeCist', sitesId: 'sitesTypeCist', gravesId: 'countTypeCist' },
-  { key: 'Boat', field: 'boat_count', btnId: 'typeBoat', sitesId: 'sitesTypeBoat', gravesId: 'countTypeBoat' },
-  { key: 'Chamber', field: 'chamber_count', btnId: 'typeChamber', sitesId: 'sitesTypeChamber', gravesId: 'countTypeChamber' },
-  { key: 'Unspecified', field: 'unspecified_count', btnId: 'typeUnspecified', sitesId: 'sitesTypeUnspecified', gravesId: 'countTypeUnspecified' }
+  { key: 'Cremation', rite: 'cremation', field: 'crem_count', btnId: 'typeCrem', sitesId: 'sitesTypeCrem', gravesId: 'countTypeCrem' },
+  { key: 'Inhumation', rite: 'inhumation', field: 'inh_count', btnId: 'typeInh', sitesId: 'sitesTypeInh', gravesId: 'countTypeInh' },
+  { key: 'Urn', rite: 'urn', field: 'urn_count', btnId: 'typeUrn', sitesId: 'sitesTypeUrn', gravesId: 'countTypeUrn' },
+  { key: 'Cist', rite: null, field: 'cist_count', btnId: 'typeCist', sitesId: 'sitesTypeCist', gravesId: 'countTypeCist' },
+  { key: 'Boat', rite: null, field: 'boat_count', btnId: 'typeBoat', sitesId: 'sitesTypeBoat', gravesId: 'countTypeBoat' }
 ];
 
-const GRAVE_TYPE_FIELD = Object.fromEntries(GRAVE_TYPE_SPECS.map(s => [s.key, s.field]));
+const GRAVE_TYPE_BY_KEY = Object.fromEntries(GRAVE_TYPE_SPECS.map(s => [s.key, s]));
+
+function isPeriodFilterActive() {
+  return state.selectedSubPhases.size > 0 || state.selectedYgjPhases.size > 0 || state.selectedEras.size < 5;
+}
+
+function siteRiteCountInActivePeriods(site, rite) {
+  let total = 0;
+
+  if (state.selectedSubPhases.size > 0 || state.selectedYgjPhases.size > 0) {
+    state.selectedSubPhases.forEach(phase => {
+      total += positiveCount(site[`Graves_${rite}_late_roman_iron_age ${phase}`]);
+    });
+    state.selectedYgjPhases.forEach(phase => {
+      if (phase === 'Viking Age') {
+        total += positiveCount(site[`Graves_${rite}_viking_age`]);
+      } else {
+        total += positiveCount(site[`Graves_${rite}_late_germanic_iron_age ${phase}`]);
+      }
+    });
+    return total;
+  }
+
+  if (state.selectedEras.has('PRKZ')) {
+    total += positiveCount(site[`Graves_${rite}_pre-roman_iron_age`]);
+  }
+  if (state.selectedEras.has('ARKZ')) {
+    total += positiveCount(site[`Graves_${rite}_early_roman_iron_age`]);
+  }
+  if (state.selectedEras.has('JRKZ')) {
+    let lrPhases = 0;
+    SUB_PHASE_KEYS.forEach(({ key }) => {
+      lrPhases += positiveCount(site[`Graves_${rite}_late_roman_iron_age ${key}`]);
+    });
+    const lrTotal = positiveCount(site[`Graves_${rite}_late_roman_iron_age`]);
+    total += (lrPhases || lrTotal);
+  }
+  if (state.selectedEras.has('AEGJ')) {
+    total += positiveCount(site[`Graves_${rite}_early_germanic_iron_age`]);
+  }
+  if (state.selectedEras.has('YGJ')) {
+    let lgPhases = 0;
+    ['Phase 1 A-B', 'Phase 1 C-D', 'Phase 2 A-C'].forEach(p => {
+      lgPhases += positiveCount(site[`Graves_${rite}_late_germanic_iron_age ${p}`]);
+    });
+    const lgTotal = positiveCount(site[`Graves_${rite}_late_germanic_iron_age`]);
+    const vaTotal = positiveCount(site[`Graves_${rite}_viking_age`]);
+    total += (lgPhases || lgTotal) + vaTotal;
+  }
+  return total;
+}
+
+function getSiteGraveCountForType(site, typeKey) {
+  const spec = GRAVE_TYPE_BY_KEY[typeKey];
+  if (!spec) return 0;
+  // When filtering by a specific period/sub-phase, use period-scoped rite counts for
+  // Urn / Cremation / Inhumation on sites that have period-level breakdown data.
+  if (spec.rite && isPeriodFilterActive() && site.has_period_rite_data) {
+    return siteRiteCountInActivePeriods(site, spec.rite);
+  }
+  return site[spec.field] || 0;
+}
+
+function getDisplayGraveCount(site) {
+  if (state.selectedGraveTypes.size > 0) {
+    let sum = 0;
+    state.selectedGraveTypes.forEach(key => {
+      sum += getSiteGraveCountForType(site, key);
+    });
+    return sum;
+  }
+  return parseInt(site.Total_graves) || 0;
+}
+
+function compareSites(a, b) {
+  if (state.siteSort === 'name') {
+    return (a.stednavn || '').localeCompare(b.stednavn || '', 'da', { numeric: true, sensitivity: 'base' });
+  }
+  const diff = getDisplayGraveCount(b) - getDisplayGraveCount(a);
+  if (diff !== 0) return diff;
+  const totalDiff = (parseInt(b.Total_graves) || 0) - (parseInt(a.Total_graves) || 0);
+  if (totalDiff !== 0) return totalDiff;
+  return (a.stednavn || '').localeCompare(b.stednavn || '', 'da', { numeric: true, sensitivity: 'base' });
+}
 
 function siteMatchesNonGraveFilters(site, q) {
   // 1. Text Search across key fields
@@ -883,13 +976,15 @@ function applyFilters() {
     if (state.selectedGraveTypes.size > 0) {
       const selected = [...state.selectedGraveTypes];
       const matches = state.graveTypeMode === 'all'
-        ? selected.every(key => (site[GRAVE_TYPE_FIELD[key]] || 0) > 0)
-        : selected.some(key => (site[GRAVE_TYPE_FIELD[key]] || 0) > 0);
+        ? selected.every(key => getSiteGraveCountForType(site, key) > 0)
+        : selected.some(key => getSiteGraveCountForType(site, key) > 0);
       if (!matches) return false;
     }
 
     return true;
   });
+
+  state.filteredSites.sort(compareSites);
 
   updateUI();
   updateMapData();
@@ -1050,7 +1145,7 @@ function updateUI() {
   if (masterBadge) masterBadge.textContent = `${state.allSites.length} SITES`;
 
   // Update Metric Summary Cards
-  const totalGraves = state.filteredSites.reduce((sum, s) => sum + (parseInt(s.Total_graves) || 0), 0);
+  const totalGraves = state.filteredSites.reduce((sum, s) => sum + getDisplayGraveCount(s), 0);
   const weaponSites = state.filteredSites.filter(s => s.Weapons_yes_or_no === 'Yes').length;
   const monumentSites = state.filteredSites.filter(s => s.Monuments_yes_or_no === 'Yes').length;
 
@@ -1090,7 +1185,7 @@ function updateGraveTypeCounts() {
   const q = state.searchQuery.toLowerCase().trim();
   const baseSites = state.allSites.filter(site => siteMatchesNonGraveFilters(site, q));
 
-  GRAVE_TYPE_SPECS.forEach(({ key, field, btnId, sitesId, gravesId }) => {
+  GRAVE_TYPE_SPECS.forEach(({ key, btnId, sitesId, gravesId }) => {
     const btn = document.getElementById(btnId);
     const sitesEl = document.getElementById(sitesId);
     const gravesEl = document.getElementById(gravesId);
@@ -1098,7 +1193,7 @@ function updateGraveTypeCounts() {
     let graves = 0;
     let sites = 0;
     baseSites.forEach(site => {
-      const n = site[field] || 0;
+      const n = getSiteGraveCountForType(site, key);
       if (n > 0) {
         graves += n;
         sites += 1;
@@ -1250,14 +1345,18 @@ function renderMiniList() {
     const isAct = state.selectedSite && (state.selectedSite.systemnr === site.systemnr && state.selectedSite.stednavn === site.stednavn);
     const wepIcon = site.Weapons_yes_or_no === 'Yes' ? '<i class="fa-solid fa-shield text-cyan" title="Weapon graves"></i>' : '';
     const monIcon = site.Monuments_yes_or_no === 'Yes' ? '<i class="fa-solid fa-monument text-emerald" title="Monument"></i>' : '';
-    const graves = site.Total_graves > 0 ? `${site.Total_graves}g` : '-';
+    const displayCount = getDisplayGraveCount(site);
+    const graves = displayCount > 0 ? `${displayCount}g` : '-';
+    const gravesTitle = state.selectedGraveTypes.size > 0 && site.Total_graves > displayCount
+      ? `${displayCount} matching graves (${site.Total_graves} total at site)`
+      : `${displayCount} graves`;
 
     html += `
       <div class="mini-site-item ${isAct ? 'active' : ''}" data-id="${site.systemnr || site.stednavn}">
         <span class="mini-site-name" title="${site.stednavn} (${site.alt_stednavm || ''})">${site.stednavn}</span>
         <div class="mini-site-meta">
           ${wepIcon} ${monIcon}
-          <span>${graves}</span>
+          <span title="${gravesTitle}">${graves}</span>
         </div>
       </div>
     `;
@@ -2031,7 +2130,7 @@ function renderTableData() {
   const tq = state.tableQuery.toLowerCase().trim();
   const rows = tq
     ? state.filteredSites.filter(s => [s.systemnr, s.stednavn, s.alt_stednavm, getParishName(s.stednr)]
-        .some(v => v && v.toString().toLowerCase().includes(tq)))
+      .some(v => v && v.toString().toLowerCase().includes(tq)))
     : state.filteredSites;
   if (countBadge) countBadge.textContent = rows.length;
 
@@ -2053,7 +2152,7 @@ function renderTableData() {
   tbody.innerHTML = rowsHtml;
 }
 
-window.selectSiteFromTable = function(id) {
+window.selectSiteFromTable = function (id) {
   const site = state.allSites.find(s => s.systemnr === id || s.stednavn === id);
   if (site) {
     if (FortisMobile.isPhone()) {
@@ -2266,6 +2365,10 @@ function initMobileControls() {
     if (e.key === 'Escape') {
       closeAllMobileSheets();
       closeSiteDossier();
+      const infoModal = document.getElementById('infoModalBackdrop');
+      if (infoModal) infoModal.style.display = 'none';
+      const qrModal = document.getElementById('qrModalBackdrop');
+      if (qrModal) qrModal.style.display = 'none';
     }
   });
 }
@@ -2458,6 +2561,18 @@ function initEventListeners() {
     applyFilters();
   });
 
+  // Sort Sites Button (Graves ↓ vs A–Å)
+  const btnSortSites = document.getElementById('btnSortSites');
+  if (btnSortSites) {
+    btnSortSites.addEventListener('click', () => {
+      state.siteSort = state.siteSort === 'graves' ? 'name' : 'graves';
+      btnSortSites.textContent = state.siteSort === 'graves' ? 'Graves ↓' : 'A–Å';
+      state.filteredSites.sort(compareSites);
+      renderMiniList();
+      renderTableData();
+    });
+  }
+
   // Fit Map Button
   document.getElementById('btnFitMapToBounds').addEventListener('click', () => {
     if (FortisMobile.isPhone()) setMobileSidebarOpen(false);
@@ -2557,6 +2672,128 @@ function initEventListeners() {
   infoModal.addEventListener('click', (e) => {
     if (e.target === infoModal) infoModal.style.display = 'none';
   });
+
+  // Share & Download QR Codes Modal
+  const qrModal = document.getElementById('qrModalBackdrop');
+  const openQrModal = () => {
+    if (!qrModal) return;
+    closeAllMobileSheets();
+    const exportBtnEl = document.getElementById('btnExportMenu');
+    if (exportBtnEl && exportBtnEl.parentElement) exportBtnEl.parentElement.classList.remove('open');
+    qrModal.style.display = 'flex';
+  };
+  const btnQrModal = document.getElementById('btnQrModal');
+  if (btnQrModal) btnQrModal.addEventListener('click', openQrModal);
+  const btnOpenQrFromExport = document.getElementById('btnOpenQrFromExport');
+  if (btnOpenQrFromExport) {
+    btnOpenQrFromExport.addEventListener('click', (e) => {
+      e.preventDefault();
+      openQrModal();
+    });
+  }
+  const btnCloseQrModal = document.getElementById('btnCloseQrModal');
+  if (btnCloseQrModal && qrModal) {
+    btnCloseQrModal.addEventListener('click', () => {
+      qrModal.style.display = 'none';
+    });
+  }
+  if (qrModal) {
+    qrModal.addEventListener('click', (e) => {
+      if (e.target === qrModal) qrModal.style.display = 'none';
+    });
+  }
+
+  const btnCopySiteUrl = document.getElementById('btnCopySiteUrl');
+  if (btnCopySiteUrl) {
+    btnCopySiteUrl.addEventListener('click', async () => {
+      const urlText = document.getElementById('qrShareUrlText')?.textContent?.trim() || 'https://fortis.marcojorgensen.com';
+      try {
+        await navigator.clipboard.writeText(urlText);
+        showNotification('Site link copied to clipboard');
+      } catch (err) {
+        showNotification(urlText);
+      }
+    });
+  }
+
+  document.querySelectorAll('[data-qr-png]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const svgPath = btn.getAttribute('data-qr-png');
+      const pngName = btn.getAttribute('data-qr-name') || 'fortis-cemeteries-qr.png';
+      downloadQrAsPng(svgPath, pngName);
+    });
+  });
+}
+
+function crc32Bytes(bytes) {
+  let crc = 0xffffffff;
+  for (let i = 0; i < bytes.length; i++) {
+    crc ^= bytes[i];
+    for (let j = 0; j < 8; j++) {
+      crc = (crc >>> 1) ^ (crc & 1 ? 0xedb88320 : 0);
+    }
+  }
+  return (crc ^ 0xffffffff) >>> 0;
+}
+
+function injectPngDpi(pngBuffer, dpi) {
+  const src = new Uint8Array(pngBuffer);
+  // Insert a 21-byte pHYs chunk immediately after the 8-byte PNG signature + 25-byte IHDR chunk
+  const ppm = Math.round(dpi / 0.0254);
+  const chunk = new Uint8Array(21);
+  const view = new DataView(chunk.buffer);
+  view.setUint32(0, 9); // payload length
+  chunk[4] = 0x70; chunk[5] = 0x48; chunk[6] = 0x59; chunk[7] = 0x73; // "pHYs"
+  view.setUint32(8, ppm);  // pixels per meter X
+  view.setUint32(12, ppm); // pixels per meter Y
+  chunk[16] = 1;           // unit = meters
+  view.setUint32(17, crc32Bytes(chunk.subarray(4, 17)));
+
+  const out = new Uint8Array(src.length + chunk.length);
+  out.set(src.subarray(0, 33), 0);
+  out.set(chunk, 33);
+  out.set(src.subarray(33), 33 + chunk.length);
+  return new Blob([out], { type: 'image/png' });
+}
+
+async function downloadQrAsPng(svgPath, filename) {
+  try {
+    const dpi = 600;
+    const size = 2400; // 4 in × 600 DPI (double the 300 DPI print standard)
+    showNotification(`Rendering ${dpi} DPI PNG…`);
+    const res = await fetch(svgPath);
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const svgText = await res.text();
+    const svgBlob = new Blob([svgText], { type: 'image/svg+xml;charset=utf-8' });
+    const blobUrl = URL.createObjectURL(svgBlob);
+
+    const img = new Image();
+    await new Promise((resolve, reject) => {
+      img.onload = resolve;
+      img.onerror = reject;
+      img.src = blobUrl;
+    });
+
+    const canvas = document.createElement('canvas');
+    canvas.width = size;
+    canvas.height = size;
+    const ctx = canvas.getContext('2d');
+    ctx.drawImage(img, 0, 0, size, size);
+    URL.revokeObjectURL(blobUrl);
+
+    canvas.toBlob(async (pngBlob) => {
+      if (!pngBlob) {
+        showNotification('Could not render PNG — try the SVG download.');
+        return;
+      }
+      const buf = await pngBlob.arrayBuffer();
+      const dpiBlob = injectPngDpi(buf, dpi);
+      downloadBlob(dpiBlob, filename);
+    }, 'image/png');
+  } catch (err) {
+    console.error('QR PNG render error:', err);
+    showNotification('Could not render PNG — try the SVG download.');
+  }
 }
 
 function fitMapToFilteredSites() {
